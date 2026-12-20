@@ -1,0 +1,23 @@
+//
+//  ConnectedDevice.swift
+//  airsync-mac
+//
+
+import Foundation
+
+/// A device whose session finished the handshake.
+struct ConnectedDevice: Equatable, Identifiable {
+    enum Role: String, Equatable {
+        /// The device the rest of the app works with: notifications, calls, mirroring, ADB.
+        case primary
+        /// An extra device that only takes part in clipboard sync.
+        case peer
+    }
+
+    let session: SessionID
+    let descriptor: DeviceDescriptor
+    var role: Role
+    let connectedAt: Date
+
+    var id: SessionID { session }
+}

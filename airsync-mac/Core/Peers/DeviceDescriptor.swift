@@ -1,0 +1,109 @@
+//
+//  DeviceDescriptor.swift
+//  airsync-mac
+//
+//  A platform-neutral description of a device that connects to this Mac. Nothing here assumes
+//  Android, so another client (for example a Windows app) can join by sending the same handshake.
+//
+
+import Foundation
+
+/// The operating system a connected device runs, as reported in its handshake.
+struct DevicePlatform: RawRepresentable, Hashable {
+    let rawValue: String
+
+    init(rawValue: String) {
+        self.rawValue = rawValue.lowercased()
+    }
+
+    static let android = DevicePlatform(rawValue: "android")
+    static let windows = DevicePlatform(rawValue: "windows")
+    static let linux = DevicePlatform(rawValue: "linux")
+}
+
+/// What a connected device can do. Features check a capability instead of a platform.
+struct DeviceCapabilities: OptionSet, Hashable {
+    let rawValue: Int
+
+    static let clipboardText = DeviceCapabilities(rawValue: 1 << 0)
+    static let notifications = DeviceCapabilities(rawValue: 1 << 1)
+    static let mirroring = DeviceCapabilities(rawValue: 1 << 2)
+    static let calls = DeviceCapabilities(rawValue: 1 << 3)
+    static let media = DeviceCapabilities(rawValue: 1 << 4)
+
+    /// Wire names used in the handshake's optional `capabilities` array.
+    static let wireNames: [(name: String, capability: DeviceCapabilities)] = [
+        ("clipboardText", .clipboardText),
+        ("notifications", .notifications),
+        ("mirroring", .mirroring),
+        ("calls", .calls),
+        ("media", .media),
+    ]
+
+    /// What a stock AirSync Android app supports. Used when a handshake lists no capabilities,
+    /// which is every Android app released so far.
+    static let stockAndroid: DeviceCapabilities = [.clipboardText, .notifications, .mirroring, .calls, .media]
+
+    init(rawValue: Int) {
+        self.rawValue = rawValue
+    }
+
+    init(wireNames names: [String]) {
+        var result: DeviceCapabilities = []
+        for name in names {
+            if let match = Self.wireNames.first(where: { $0.name == name }) {
+                result.insert(match.capability)
+            }
+        }
+        self = result
+    }
+
+    var wireNames: [String] {
+        Self.wireNames.filter { contains($0.capability) }.map(\.name)
+    }
+}
+
+struct DeviceDescriptor: Equatable {
+    /// Stable id the device sends in every handshake. Empty for very old clients.
+    let deviceId: String
+    let name: String
+    let platform: DevicePlatform
+    let appVersion: String
+    let capabilities: DeviceCapabilities
+
+    /// The address the device used to reach this Mac, used to prefer local-network sessions.
+    let targetAddress: String
+}
+
+extension DeviceDescriptor {
+    /// Reads the `data` object of a `device` handshake message.
+    ///
+    /// `platform` and `capabilities` are optional fields added by this fork. When they are
+    /// missing the sender is a stock AirSync Android app, so Android defaults apply.
+    init?(handshake fields: [String: Any]) {
+        guard let name = fields["name"] as? String else { return nil }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { return nil }
+
+        self.name = String(trimmedName.prefix(Self.maxNameLength))
+        self.deviceId = (fields["id"] as? String) ?? ""
+        self.appVersion = (fields["version"] as? String) ?? "unknown"
+        self.targetAddress = ((fields["targetIpAddress"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespaces)
+
+        if let platformName = fields["platform"] as? String, !platformName.isEmpty {
+            self.platform = DevicePlatform(rawValue: platformName)
+        } else {
+            self.platform = .android
+        }
+
+        if let names = fields["capabilities"] as? [String] {
+            self.capabilities = DeviceCapabilities(wireNames: names)
+        } else {
+            self.capabilities = .stockAndroid
+        }
+    }
+
+    /// Device names come from the network, so cap their length before they reach the UI.
+    static let maxNameLength = 64
+}
