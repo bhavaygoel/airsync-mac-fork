@@ -8,9 +8,16 @@
 
 import SwiftUI
 
+/// What the user can do with a device in the list. Grouped so the list stays presentation-only.
+struct ConnectedDeviceActions {
+    var sendClipboard: (ConnectedDevice) -> Void = { _ in }
+    var sendCurrentTab: (ConnectedDevice) -> Void = { _ in }
+    var disconnectPeer: (ConnectedDevice) -> Void = { _ in }
+}
+
 struct ConnectedDevicesListView: View {
     let devices: [ConnectedDevice]
-    let onDisconnectPeer: (SessionID) -> Void
+    let actions: ConnectedDeviceActions
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -18,9 +25,7 @@ struct ConnectedDevicesListView: View {
                 .font(.headline)
 
             ForEach(devices) { device in
-                ConnectedDeviceRow(device: device) {
-                    onDisconnectPeer(device.session)
-                }
+                ConnectedDeviceRow(device: device, actions: actions)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -29,7 +34,9 @@ struct ConnectedDevicesListView: View {
 
 struct ConnectedDeviceRow: View {
     let device: ConnectedDevice
-    let onDisconnect: () -> Void
+    let actions: ConnectedDeviceActions
+
+    private var syncsClipboard: Bool { device.descriptor.capabilities.contains(.clipboardText) }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -53,8 +60,18 @@ struct ConnectedDeviceRow: View {
                 BatteryBadge(reading: battery)
             }
 
+            if syncsClipboard {
+                Button { actions.sendClipboard(device) } label: {
+                    Image(systemName: "paperplane")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Send the Mac clipboard to \(device.descriptor.name) only")
+                .accessibilityLabel("Send clipboard to \(device.descriptor.name)")
+            }
+
             if device.role == .peer {
-                Button(action: onDisconnect) {
+                Button { actions.disconnectPeer(device) } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
                 }
@@ -63,7 +80,16 @@ struct ConnectedDeviceRow: View {
                 .accessibilityLabel("Disconnect \(device.descriptor.name)")
             }
         }
-        .accessibilityElement(children: .combine)
+        .contextMenu {
+            if syncsClipboard {
+                Button("Send Clipboard to \(device.descriptor.name)") { actions.sendClipboard(device) }
+                Button("Send Current Tab to \(device.descriptor.name)") { actions.sendCurrentTab(device) }
+            }
+            if device.role == .peer {
+                Divider()
+                Button("Disconnect \(device.descriptor.name)") { actions.disconnectPeer(device) }
+            }
+        }
     }
 }
 
@@ -117,7 +143,7 @@ enum DevicePresentation {
 }
 
 #Preview {
-    ConnectedDevicesListView(devices: ConnectedDevicesPreviewData.devices, onDisconnectPeer: { _ in })
+    ConnectedDevicesListView(devices: ConnectedDevicesPreviewData.devices, actions: ConnectedDeviceActions())
         .padding()
         .frame(width: 360)
 }

@@ -11,12 +11,24 @@ struct ConnectedDevicesSegmentView: View {
 
     var body: some View {
         if server.connectedDevices.contains(where: { $0.role == .peer }) {
-            ConnectedDevicesListView(devices: server.connectedDevices) { session in
-                server.disconnectPeer(session)
-            }
-            .padding(12)
-            .segmentStyle()
-            .transition(.opacity)
+            ConnectedDevicesListView(devices: server.connectedDevices, actions: actions)
+                .padding(12)
+                .segmentStyle()
+                .transition(.opacity)
         }
+    }
+
+    private var actions: ConnectedDeviceActions {
+        ConnectedDeviceActions(
+            sendClipboard: { device in
+                MacClipboardSender.sendCurrentClipboard(to: device.session, name: device.descriptor.name)
+            },
+            sendCurrentTab: { device in
+                CurrentTabSender.sendCurrentTab(to: .device(device.session, name: device.descriptor.name))
+            },
+            disconnectPeer: { device in
+                server.disconnectPeer(device.session)
+            }
+        )
     }
 }

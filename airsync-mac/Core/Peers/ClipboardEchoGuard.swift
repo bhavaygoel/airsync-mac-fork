@@ -36,6 +36,16 @@ final class ClipboardEchoGuard {
         return true
     }
 
+    /// Records a clip the Mac sent on purpose (for example to one chosen device), so the same
+    /// text coming straight back is treated as an echo. Never rejects.
+    func note(_ payload: ClipboardPayload, at now: Date) {
+        let hash = Self.hash(payload.text)
+        lock.lock()
+        lastHash = hash
+        lastSeen = now
+        lock.unlock()
+    }
+
     /// `Hasher` is seeded per process, which is all an in-memory comparison needs.
     private static func hash(_ text: String) -> Int {
         var hasher = Hasher()
