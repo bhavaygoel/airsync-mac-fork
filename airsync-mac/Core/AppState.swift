@@ -1364,6 +1364,9 @@ class AppState: ObservableObject {
                     self.notifications.insert(notif, at: 0)
                 }
             }
+            if contentChanged {
+                VerificationCodeClipboard.copyCodeIfPresent(title: notif.title, body: notif.body, into: self)
+            }
             let isAppSilentOnMac = UserDefaults.standard.appSilentNotifications[notif.package] ?? false
             if notif.priority != "silent" && !isAppSilentOnMac && contentChanged {
                 var appIcon: NSImage? = nil
