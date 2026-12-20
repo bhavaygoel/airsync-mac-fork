@@ -5,12 +5,17 @@
 
 import SwiftUI
 
-/// Menu bar segment that appears once a second device joins as a clipboard peer.
+/// Menu bar segment that appears once a second device joins as a clipboard peer, or when a
+/// connected device can be rung.
 struct ConnectedDevicesSegmentView: View {
     @ObservedObject private var server = WebSocketServer.shared
 
+    private var isUseful: Bool {
+        server.connectedDevices.contains { $0.role == .peer || $0.descriptor.capabilities.contains(.findDevice) }
+    }
+
     var body: some View {
-        if server.connectedDevices.contains(where: { $0.role == .peer }) {
+        if isUseful {
             ConnectedDevicesListView(devices: server.connectedDevices, actions: actions)
                 .padding(12)
                 .segmentStyle()
@@ -28,6 +33,9 @@ struct ConnectedDevicesSegmentView: View {
             },
             disconnectPeer: { device in
                 server.disconnectPeer(device.session)
+            },
+            ring: { device, on in
+                _ = FindMyMacService.shared.ring(device, on: on)
             }
         )
     }

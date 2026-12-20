@@ -13,6 +13,7 @@ struct ConnectedDeviceActions {
     var sendClipboard: (ConnectedDevice) -> Void = { _ in }
     var sendCurrentTab: (ConnectedDevice) -> Void = { _ in }
     var disconnectPeer: (ConnectedDevice) -> Void = { _ in }
+    var ring: (ConnectedDevice, _ on: Bool) -> Void = { _, _ in }
 }
 
 struct ConnectedDevicesListView: View {
@@ -37,6 +38,7 @@ struct ConnectedDeviceRow: View {
     let actions: ConnectedDeviceActions
 
     private var syncsClipboard: Bool { device.descriptor.capabilities.contains(.clipboardText) }
+    private var canRing: Bool { device.descriptor.capabilities.contains(.findDevice) }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -58,6 +60,16 @@ struct ConnectedDeviceRow: View {
 
             if let battery = device.battery {
                 BatteryBadge(reading: battery)
+            }
+
+            if canRing {
+                Button { actions.ring(device, true) } label: {
+                    Image(systemName: "bell.and.waves.left.and.right")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Ring \(device.descriptor.name) at full volume, even on silent")
+                .accessibilityLabel("Ring \(device.descriptor.name)")
             }
 
             if syncsClipboard {
@@ -84,6 +96,10 @@ struct ConnectedDeviceRow: View {
             if syncsClipboard {
                 Button("Send Clipboard to \(device.descriptor.name)") { actions.sendClipboard(device) }
                 Button("Send Current Tab to \(device.descriptor.name)") { actions.sendCurrentTab(device) }
+            }
+            if canRing {
+                Button("Ring \(device.descriptor.name)") { actions.ring(device, true) }
+                Button("Stop Ringing") { actions.ring(device, false) }
             }
             if device.role == .peer {
                 Divider()

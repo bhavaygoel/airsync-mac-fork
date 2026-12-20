@@ -30,6 +30,8 @@ final class PeerHub {
     private let now: () -> Date
     /// Held strongly: the observer is a small adapter that nothing else owns.
     var observer: ConnectedDevicesObserver?
+    /// Carries out commands from devices (for example "find my Mac"). Without one they are ignored.
+    var commandHandler: DeviceCommandHandler?
 
     init(
         registry: DeviceRegistry = DeviceRegistry(),
@@ -74,6 +76,9 @@ final class PeerHub {
             recordBattery(fields, from: session)
             // The primary's full status (media, pairing) still goes to the existing handler.
             return sender == .primary ? .passToPrimaryHandlers : .handled
+        case let commandType where DeviceCommand.types.contains(commandType):
+            handleCommand(type: commandType, fields: fields, from: session)
+            return .handled
         case "userDisconnected" where sender == .peer:
             // A peer closing its own link must not tear down the primary's state.
             removeSession(session)
@@ -220,6 +225,27 @@ final class PeerHub {
         return sessions.reduce(0) { count, session in
             transport.send(message, to: session) ? count + 1 : count
         }
+    }
+
+    // MARK: - Commands
+
+    private func handleCommand(type: String, fields: [String: Any], from session: SessionID) {
+        guard let device = registry.device(for: session) else { return }
+        guard let command = DeviceCommand(type: type, fields: fields) else {
+            logger.log("[peers] Ignored a malformed \(type) from \(session)")
+            return
+        }
+        commandHandler?.handle(command, from: device)
+    }
+
+    /// Asks one device to do something. Returns `false` when the device is gone or did not
+    /// declare the capability the command needs.
+    @discardableResult
+    func send(_ command: MacToDeviceCommand, to session: SessionID) -> Bool {
+        guard let device = registry.device(for: session),
+              device.descriptor.capabilities.contains(command.requiredCapability),
+              let message = command.message else { return false }
+        return transport.send(message, to: session)
     }
 
     // MARK: - Battery
