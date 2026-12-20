@@ -133,6 +133,7 @@ extension WebSocketServer {
                     self.lastActivity.removeValue(forKey: sessionId)
                     session.writeBinary([]) // Force-close
                     self.lock.unlock()
+                    self.peerHub.sessionClosed(SessionID(session))
                     continue
                 }
             }

@@ -1548,19 +1548,13 @@ class AppState: ObservableObject {
         showingQuickShareTransfer = true
     }
 
+    /// Sends a clip copied on the Mac to every connected device (the primary and any peers).
     func sendClipboardToAndroid(text: String, sensitive: Bool = false) {
-        var data: [String: Any] = ["text": text]
-        if sensitive { data["sensitive"] = true }
-        guard let json = try? JSONSerialization.data(withJSONObject: ["type": "clipboardUpdate", "data": data]),
-              let message = String(data: json, encoding: .utf8) else { return }
-        if sensitive {
-            // The BLE link has no "sensitive" flag: secrets go over the encrypted WebSocket only.
-            _ = WebSocketServer.shared.sendToFirstAvailable(message: message)
-            return
-        }
-        WebSocketServer.shared.sendClipboardUpdate(message)
-
-        // Also send via BLE
+        guard let payload = ClipboardPayload(text: text, sensitive: sensitive) else { return }
+        WebSocketServer.shared.peerHub.broadcastMacClipboard(payload)
+        // The BLE link has no "sensitive" flag: secrets go over the encrypted WebSocket only.
+        guard !sensitive else { return }
+        // Also send via BLE (primary device only), as upstream does.
         BLETransportBridge.shared.sendClipboard(text)
     }
 

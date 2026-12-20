@@ -32,14 +32,37 @@ extension WebSocketServer {
               let session = activeSessions.first(where: { ObjectIdentifier($0) == pId }) else {
             return false
         }
-        let key = symmetricKey
-        
-        if let key = key, let encrypted = encryptData(data, using: key) {
+        writeEncrypted(data, to: session)
+        return true
+    }
+
+    /// Sends `data` to one session, encrypted like every other message. Returns `false` when the
+    /// session is no longer open.
+    @discardableResult
+    func sendData(_ data: Data, toSession id: SessionID) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let session = activeSessions.first(where: { ObjectIdentifier($0) == id.objectIdentifier }) else {
+            return false
+        }
+        writeEncrypted(data, to: session)
+        return true
+    }
+
+    /// Closes one session with a WebSocket close frame. The device sees a normal close.
+    func closeSession(_ id: SessionID) {
+        lock.lock()
+        defer { lock.unlock() }
+        activeSessions.first(where: { ObjectIdentifier($0) == id.objectIdentifier })?.writeCloseFrame()
+    }
+
+    /// Callers hold `lock`.
+    private func writeEncrypted(_ data: Data, to session: WebSocketSession) {
+        if let key = symmetricKey, let encrypted = encryptData(data, using: key) {
             session.writeText(encrypted)
         } else if let message = String(data: data, encoding: .utf8) {
             session.writeText(message)
         }
-        return true
     }
 
     private func sendMessage(type: String, data: [String: Any]) {
@@ -250,19 +273,6 @@ extension WebSocketServer {
 
     func sendModifierStatus(status: [String: [String: Any]]) {
         sendMessage(type: "modifierStatus", data: status)
-    }
-
-    func sendClipboardUpdate(_ message: String) {
-        let sent = sendToFirstAvailable(message: message)
-        if !sent && BLECentralManager.shared.isAuthenticated {
-             // Extract text if possible or just send raw
-             if let data = message.data(using: .utf8),
-                let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                let innerData = dict["data"] as? [String: Any],
-                let text = innerData["text"] as? String {
-                 BLETransportBridge.shared.sendClipboard(text)
-             }
-        }
     }
 
     // MARK: - Device Status (Mac -> Android)
