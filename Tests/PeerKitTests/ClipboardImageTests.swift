@@ -116,6 +116,26 @@ final class ClipboardImageTests: XCTestCase {
         XCTAssertEqual(imagesSent(to: old), 0)
     }
 
+    func testScreenshotGoesToTheMacOnly() {
+        var fields = imageFields(png())
+        fields["origin"] = "screenshot"
+        _ = f.hub.route(type: "clipboardImage", fields: fields, from: s24.id)
+        XCTAssertEqual(sink.images.first?.0.origin, .screenshot)
+        XCTAssertEqual(imagesSent(to: pad), 0)
+    }
+
+    func testUnknownOriginIsTreatedAsClipboard() {
+        var fields = imageFields(png())
+        fields["origin"] = "somethingNew"
+        XCTAssertEqual(ClipboardImageCodec.decode(fields: fields)?.origin, .clipboard)
+    }
+
+    func testOriginRoundTrip() throws {
+        let shot = try XCTUnwrap(ClipboardImagePayload(format: .png, data: png(), origin: .screenshot))
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(ClipboardImageCodec.encode(shot))) as? [String: Any])
+        XCTAssertEqual(ClipboardImageCodec.decode(fields: try XCTUnwrap(object["data"] as? [String: Any]))?.origin, .screenshot)
+    }
+
     func testImageBytesNeverReachTheLog() {
         _ = f.hub.route(type: "clipboardImage", fields: imageFields(png()), from: s24.id)
         let base64 = png().base64EncodedString()

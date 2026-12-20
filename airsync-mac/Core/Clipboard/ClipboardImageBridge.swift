@@ -71,7 +71,12 @@ nonisolated enum ClipboardImageBridge {
 final class AppStateClipboardImageSink: ClipboardImageSink {
     func applyClipboardImage(_ payload: ClipboardImagePayload, from device: DeviceDescriptor) {
         DispatchQueue.main.async {
-            AppState.shared.updateClipboardImageFromDevice(payload, sourceName: device.name)
+            switch payload.origin {
+            case .clipboard:
+                AppState.shared.updateClipboardImageFromDevice(payload, sourceName: device.name)
+            case .screenshot:
+                ScreenshotInbox.receive(payload, from: device.name)
+            }
         }
     }
 }

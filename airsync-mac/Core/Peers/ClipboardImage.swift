@@ -13,18 +13,28 @@ nonisolated struct ClipboardImagePayload: Equatable {
         case jpeg = "image/jpeg"
     }
 
+    /// Why the device sent the image.
+    enum Origin: String, Equatable {
+        /// The user copied an image.
+        case clipboard
+        /// The device took a screenshot and shares it with the Mac (not with other devices).
+        case screenshot
+    }
+
     let format: Format
     let data: Data
+    let origin: Origin
 
     /// Images are sent inline, so they are capped. Larger images go by Quick Share instead.
     static let maxBytes = 5 * 1024 * 1024
 
     /// Accepts only PNG or JPEG data, recognised by its first bytes, up to `maxBytes`. The
     /// declared format must match the data.
-    init?(format: Format, data: Data) {
+    init?(format: Format, data: Data, origin: Origin = .clipboard) {
         guard !data.isEmpty, data.count <= Self.maxBytes, Self.detectFormat(data) == format else { return nil }
         self.format = format
         self.data = data
+        self.origin = origin
     }
 
     static func detectFormat(_ data: Data) -> Format? {
@@ -41,18 +51,18 @@ nonisolated struct ClipboardImagePayload: Equatable {
         return hasher.finalize()
     }
 
-    var logDescription: String { "\(format.rawValue), \(data.count) bytes" }
+    var logDescription: String { "\(origin.rawValue), \(format.rawValue), \(data.count) bytes" }
 }
 
-/// `{"type":"clipboardImage","data":{"mime":"image/png","image":"<base64>"}}`
+/// `{"type":"clipboardImage","data":{"mime":"image/png","image":"<base64>","origin":"screenshot"}}`
+/// `origin` is optional and defaults to `clipboard`.
 enum ClipboardImageCodec {
     static let messageType = "clipboardImage"
 
     static func encode(_ payload: ClipboardImagePayload) -> Data? {
-        try? JSONSerialization.data(withJSONObject: [
-            "type": messageType,
-            "data": ["mime": payload.format.rawValue, "image": payload.data.base64EncodedString()],
-        ])
+        var data: [String: Any] = ["mime": payload.format.rawValue, "image": payload.data.base64EncodedString()]
+        if payload.origin != .clipboard { data["origin"] = payload.origin.rawValue }
+        return try? JSONSerialization.data(withJSONObject: ["type": messageType, "data": data])
     }
 
     static func decode(fields: [String: Any]) -> ClipboardImagePayload? {
@@ -62,7 +72,8 @@ enum ClipboardImageCodec {
               // Reject before decoding anything far over the limit (base64 is 4/3 the size).
               base64.utf8.count <= ClipboardImagePayload.maxBytes / 3 * 4 + 8,
               let data = Data(base64Encoded: base64) else { return nil }
-        return ClipboardImagePayload(format: format, data: data)
+        let origin = (fields["origin"] as? String).flatMap(ClipboardImagePayload.Origin.init(rawValue:)) ?? .clipboard
+        return ClipboardImagePayload(format: format, data: data, origin: origin)
     }
 }
 
