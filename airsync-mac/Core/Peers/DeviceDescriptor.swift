@@ -32,6 +32,8 @@ struct DeviceCapabilities: OptionSet, Hashable {
     static let media = DeviceCapabilities(rawValue: 1 << 4)
     /// Can ring loudly, even on silent, when the Mac sends `findDevice`.
     static let findDevice = DeviceCapabilities(rawValue: 1 << 5)
+    /// Sends and accepts `clipboardImage`.
+    static let clipboardImage = DeviceCapabilities(rawValue: 1 << 6)
 
     /// Wire names used in the handshake's optional `capabilities` array.
     static let wireNames: [(name: String, capability: DeviceCapabilities)] = [
@@ -41,6 +43,7 @@ struct DeviceCapabilities: OptionSet, Hashable {
         ("calls", .calls),
         ("media", .media),
         ("findDevice", .findDevice),
+        ("clipboardImage", .clipboardImage),
     ]
 
     /// What a stock AirSync Android app supports. Used when a handshake lists no capabilities,

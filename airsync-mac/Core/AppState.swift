@@ -1547,8 +1547,39 @@ class AppState: ObservableObject {
                         NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) ?? false
                     self.sendClipboardToAndroid(text: copiedString, sensitive: concealed)
                     print("[state] (clipboard) updated (\(copiedString.count) chars, sensitive=\(concealed))")
+                } else if let image = ClipboardImageBridge.copiedImageSource(from: pasteboard) {
+                    self.sendClipboardImageToDevices(image)
                 }
             }
+    }
+
+    /// Encodes a Mac clipboard image off the main thread and sends it to devices that sync images.
+    private func sendClipboardImageToDevices(_ image: ClipboardImageBridge.MacPasteboardImage) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let payload = ClipboardImageBridge.makePayload(from: image) else {
+                print("[state] (clipboard) image could not be made small enough to sync")
+                return
+            }
+            DispatchQueue.main.async {
+                let delivery = WebSocketServer.shared.peerHub.broadcastMacClipboardImage(payload)
+                print("[state] (clipboard) image \(payload.logDescription): \(delivery)")
+            }
+        }
+    }
+
+    /// Writes an image from a device to the Mac pasteboard and says where it came from.
+    func updateClipboardImageFromDevice(_ payload: ClipboardImagePayload, sourceName: String) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        let type: NSPasteboard.PasteboardType = payload.format == .png ? .png : NSPasteboard.PasteboardType("public.jpeg")
+        pasteboard.setData(payload.data, forType: type)
+        // Apps that paste only TIFF get one too.
+        if let tiff = NSImage(data: payload.data)?.tiffRepresentation {
+            pasteboard.setData(tiff, forType: .tiff)
+        }
+        self.lastClipboardValue = nil
+        self.lastClipboardChangeCount = pasteboard.changeCount
+        self.postNativeNotification(id: "clipboard", appName: "Clipboard", title: "Image copied", body: "Copied from \(sourceName)")
     }
 
     /// Sends files to the connected phone over Quick Share (the Android app no longer accepts WebSocket file transfers).

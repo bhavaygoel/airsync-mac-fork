@@ -42,6 +42,8 @@ enum MessageType: String, Codable {
     case browseData
     // fork: a device asks the Mac to ring (handled by PeerHub)
     case findMac
+    // fork: an image on a device's clipboard (handled by PeerHub)
+    case clipboardImage
 }
 
 struct Message: Codable {

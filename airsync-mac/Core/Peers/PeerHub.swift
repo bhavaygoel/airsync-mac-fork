@@ -32,6 +32,8 @@ final class PeerHub {
     var observer: ConnectedDevicesObserver?
     /// Carries out commands from devices (for example "find my Mac"). Without one they are ignored.
     var commandHandler: DeviceCommandHandler?
+    /// Writes images from devices to the Mac clipboard. Without one, images are only relayed.
+    var imageSink: ClipboardImageSink?
 
     init(
         registry: DeviceRegistry = DeviceRegistry(),
@@ -71,6 +73,9 @@ final class PeerHub {
             return .handled
         case ClipboardMessageCodec.messageType:
             handleClipboard(fields, from: session)
+            return .handled
+        case ClipboardImageCodec.messageType:
+            handleClipboardImage(fields, from: session)
             return .handled
         case PeerMessagePolicy.statusType:
             recordBattery(fields, from: session)
@@ -218,6 +223,36 @@ final class PeerHub {
         let targets = registry.sessions(with: .clipboardText, excluding: session)
         let delivered = send(payload, to: targets)
         logger.log("[peers] Clip from \(session) (\(payload.logDescription)) relayed to \(delivered) device(s)")
+    }
+
+    private func handleClipboardImage(_ fields: [String: Any], from session: SessionID) {
+        guard let device = registry.device(for: session),
+              device.descriptor.capabilities.contains(.clipboardImage) else { return }
+        guard let image = ClipboardImageCodec.decode(fields: fields) else {
+            logger.log("[peers] Ignored an invalid or oversized image from \(session)")
+            return
+        }
+        guard echoGuard.admit(fingerprint: image.fingerprint, at: now()) else {
+            logger.log("[peers] Dropped a repeated image from \(session)")
+            return
+        }
+        imageSink?.applyClipboardImage(image, from: device.descriptor)
+        let delivered = send(image, to: registry.sessions(with: .clipboardImage, excluding: session))
+        logger.log("[peers] Image from \(session) (\(image.logDescription)) relayed to \(delivered) device(s)")
+    }
+
+    /// Sends an image copied on the Mac to every device that syncs images.
+    @discardableResult
+    func broadcastMacClipboardImage(_ image: ClipboardImagePayload) -> MacClipboardDelivery {
+        guard echoGuard.admit(fingerprint: image.fingerprint, at: now()) else { return .suppressedAsEcho }
+        return .sent(deviceCount: send(image, to: registry.sessions(with: .clipboardImage)))
+    }
+
+    private func send(_ image: ClipboardImagePayload, to sessions: [SessionID]) -> Int {
+        guard !sessions.isEmpty, let message = ClipboardImageCodec.encode(image) else { return 0 }
+        return sessions.reduce(0) { count, session in
+            transport.send(message, to: session) ? count + 1 : count
+        }
     }
 
     private func send(_ payload: ClipboardPayload, to sessions: [SessionID]) -> Int {

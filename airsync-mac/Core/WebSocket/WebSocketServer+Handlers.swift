@@ -26,7 +26,7 @@ extension WebSocketServer {
         }
 
         switch message.type {
-        case .device, .clipboardUpdate, .findMac:
+        case .device, .clipboardUpdate, .findMac, .clipboardImage:
             // Handled by PeerHub above.
             break
         case .notification:

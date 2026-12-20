@@ -299,7 +299,7 @@ Optional fields a client may add to `data` (stock Android clients send neither):
 | --- | --- | --- | --- |
 | `id` | string | Stable device id. Needed to be told apart from other devices. | treated as the primary device |
 | `platform` | string | `android`, `windows`, `linux`, … | `android` |
-| `capabilities` | string[] | Any of `clipboardText`, `notifications`, `mirroring`, `calls`, `media`, `findDevice`. A device without `clipboardText` gets no clips and its clips are ignored. | all of them except `findDevice` |
+| `capabilities` | string[] | Any of `clipboardText`, `clipboardImage`, `notifications`, `mirroring`, `calls`, `media`, `findDevice`. A device without `clipboardText` gets no clips and its clips are ignored; likewise for `clipboardImage`. | all of them except `clipboardImage` and `findDevice` |
 
 ---
 
@@ -702,6 +702,18 @@ With several devices connected the Mac relays: a clip from any device is written
   "data": {}
 }
 ```
+
+---
+
+### 18b. Clipboard Image (fork)
+
+**Direction:** Both ways, only with devices that list `clipboardImage` in their handshake `capabilities`
+
+```json
+{"type": "clipboardImage", "data": {"mime": "image/png", "image": "<base64>"}}
+```
+
+`mime` is `image/png` or `image/jpeg`, and must match the data's own header. The decoded image is at most 5 MB; the Mac sends PNG screenshots as they are when they fit and otherwise re-encodes as JPEG, lowering quality and then size until it fits. Larger images should go by Quick Share. The Mac relays an image from one device to the other image-capable devices, drops the same image seen within 3 seconds, and never logs image data.
 
 ---
 
