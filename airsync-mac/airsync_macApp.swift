@@ -34,8 +34,14 @@ struct airsync_macApp: App {
 
         let center = UNUserNotificationCenter.current()
         center.delegate = notificationDelegate
-        updaterController = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
-        updaterController.updater.checkForUpdatesInBackground()
+        updaterController = SPUStandardUpdaterController(
+            startingUpdater: ForkConfiguration.isSparkleUpdaterEnabled,
+            updaterDelegate: nil,
+            userDriverDelegate: nil
+        )
+        if ForkConfiguration.isSparkleUpdaterEnabled {
+            updaterController.updater.checkForUpdatesInBackground()
+        }
 
         // Register base default category with generic View action; dynamic per-notification categories added later
         let viewAction = UNNotificationAction(identifier: "VIEW_ACTION", title: "View", options: [])
@@ -149,7 +155,9 @@ struct airsync_macApp: App {
         }
         .commands {
             CommandGroup(after: .appInfo) {
-                CheckForUpdatesView(updater: updaterController.updater)
+                if ForkConfiguration.isSparkleUpdaterEnabled {
+                    CheckForUpdatesView(updater: updaterController.updater)
+                }
             }
             CommandGroup(replacing: .newItem) { }
             CommandGroup(replacing: .appTermination) {

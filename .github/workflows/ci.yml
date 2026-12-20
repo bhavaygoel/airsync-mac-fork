@@ -1,0 +1,71 @@
+name: CI
+
+# macOS runner minutes count 10x against the free allowance on a private repository,
+# so CI runs only on pull requests (and by hand), cancels superseded runs and uses one job.
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    permissions:
+      # Needed only to push UI snapshot PNGs to the pr-screenshots branch.
+      contents: write
+    env:
+      SNAPSHOT_OUTPUT_DIR: ${{ github.workspace }}/build/screenshots
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Select the newest Xcode
+        run: scripts/ci/select-xcode.sh
+
+      - name: Restore Swift packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            .spm
+            .build
+          key: spm-${{ runner.os }}-${{ hashFiles('AirSync.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'Package.swift', 'Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      - name: Unit and integration tests (Swift package)
+        run: |
+          if [ -f Package.swift ]; then
+            mkdir -p "$SNAPSHOT_OUTPUT_DIR"
+            swift test --parallel
+          else
+            echo "No Swift package yet; skipping."
+          fi
+
+      - name: Build the app (Self Compiled, unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project AirSync.xcodeproj \
+            -scheme "AirSync Self Compiled" \
+            -configuration "Self Compiled" \
+            -destination "platform=macOS" \
+            -clonedSourcePackagesDirPath .spm \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tail -n 300
+
+      - name: Publish UI snapshots
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/ci/publish-screenshots.sh

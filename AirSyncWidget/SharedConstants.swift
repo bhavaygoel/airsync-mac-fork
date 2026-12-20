@@ -5,7 +5,7 @@
 
 import Foundation
 
-let APP_GROUP_IDENTIFIER = "group.sameerasw.airsync-mac.widget"
+let APP_GROUP_IDENTIFIER = "group.com.bhavaygoel.airsync-fork"
 
 let WIDGET_DATA_KEYS = (
     deviceName: "deviceName",

@@ -75,7 +75,7 @@ final class ShareViewController: NSViewController {
         defer { sendTask = nil }
         guard let items = extensionContext?.inputItems as? [NSExtensionItem],
               let group = FileManager.default.containerURL(
-                forSecurityApplicationGroupIdentifier: "group.sameerasw.airsync-mac.widget"
+                forSecurityApplicationGroupIdentifier: "group.com.bhavaygoel.airsync-fork"
               ) else {
             showError("AirSync could not access the shared items.")
             return

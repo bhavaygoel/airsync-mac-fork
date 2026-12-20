@@ -10,7 +10,7 @@ import WidgetKit
 class WidgetDataManager {
     static let shared = WidgetDataManager()
 
-    private let appGroupIdentifier = "group.sameerasw.airsync-mac.widget"
+    private let appGroupIdentifier = "group.com.bhavaygoel.airsync-fork"
 
     private var sharedDefaults: UserDefaults? {
         UserDefaults(suiteName: appGroupIdentifier)

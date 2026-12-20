@@ -6,7 +6,7 @@
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.sameerasw.airsync-mac.widget</string>
+		<string>group.com.bhavaygoel.airsync-fork</string>
 	</array>
 	<key>com.apple.security.files.user-selected.read-only</key>
 	<true/>
