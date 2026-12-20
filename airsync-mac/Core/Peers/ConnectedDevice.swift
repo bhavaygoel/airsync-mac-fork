@@ -18,6 +18,8 @@ struct ConnectedDevice: Equatable, Identifiable {
     let descriptor: DeviceDescriptor
     var role: Role
     let connectedAt: Date
+    /// Latest battery reading from the device's `status` messages, if any.
+    var battery: BatteryReading? = nil
 
     var id: SessionID { session }
 }

@@ -70,6 +70,10 @@ final class PeerHub {
         case ClipboardMessageCodec.messageType:
             handleClipboard(fields, from: session)
             return .handled
+        case PeerMessagePolicy.statusType:
+            recordBattery(fields, from: session)
+            // The primary's full status (media, pairing) still goes to the existing handler.
+            return sender == .primary ? .passToPrimaryHandlers : .handled
         case "userDisconnected" where sender == .peer:
             // A peer closing its own link must not tear down the primary's state.
             removeSession(session)
@@ -204,6 +208,14 @@ final class PeerHub {
         return sessions.reduce(0) { count, session in
             transport.send(message, to: session) ? count + 1 : count
         }
+    }
+
+    // MARK: - Battery
+
+    private func recordBattery(_ fields: [String: Any], from session: SessionID) {
+        guard let reading = BatteryReading(statusFields: fields),
+              registry.updateBattery(reading, for: session) else { return }
+        notifyObserver()
     }
 
     // MARK: - Helpers

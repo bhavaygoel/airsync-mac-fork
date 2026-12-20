@@ -11,6 +11,7 @@ import UserNotifications
 struct NotificationsSettingsView: View {
     @ObservedObject var appState = AppState.shared
     @AppStorage(CallFeatureSettings.pauseMediaDuringCallsKey) private var pauseMediaDuringCalls = true
+    @AppStorage(DeviceAlertSettings.lowBatteryAlertsKey) private var lowBatteryAlerts = true
 
 
 
@@ -103,6 +104,8 @@ struct NotificationsSettingsView: View {
                     SettingsToggleView(name: L("settings.notifications.ring"), icon: "speaker.wave.3", isOn: $appState.ringForCalls)
 
                     SettingsToggleView(name: "Pause Mac audio during calls", icon: "pause.circle", isOn: $pauseMediaDuringCalls)
+
+                    SettingsToggleView(name: "Low battery alerts for other devices", icon: "battery.25percent", isOn: $lowBatteryAlerts)
                 }
                 .padding()
                 .glassBoxIfAvailable(radius: 18)

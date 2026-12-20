@@ -289,7 +289,7 @@ This message must be sent immediately after connection establishment. The server
 More than one device can be connected at once. Every device that sends a valid `device` message gets its own `macInfo` reply.
 
 - The first device to connect is the **primary**. It keeps every feature (notifications, calls, media, mirroring, ADB).
-- Any other device, identified by a different `id`, joins as a **peer**. A peer takes part in clipboard sync only: the Mac accepts `device`, `clipboardUpdate` and `userDisconnected` from it and drops every other message type.
+- Any other device, identified by a different `id`, joins as a **peer**. A peer takes part in clipboard sync only: the Mac accepts `device`, `clipboardUpdate`, `userDisconnected` and `status` from it and drops every other message type. From a peer's `status` the Mac reads `battery` only (shown in the menu bar's device list, with a low-battery alert at 20%).
 - The same `id` connecting again replaces its old session. For the primary this happens only when it connects on a private-network address; a second non-local session of the primary is ignored, as before.
 - A session that has not sent `device` may not send anything else.
 

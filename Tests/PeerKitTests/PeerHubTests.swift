@@ -71,7 +71,7 @@ final class PeerHubTests: XCTestCase {
     func testPeerMayNotSendPrimaryOnlyMessages() {
         connectPhoneAndPad()
         XCTAssertEqual(f.hub.route(type: "notification", fields: [:], from: pad.id), .dropped)
-        XCTAssertEqual(f.hub.route(type: "status", fields: [:], from: pad.id), .dropped)
+        XCTAssertEqual(f.hub.route(type: "call_event", fields: [:], from: pad.id), .dropped)
         XCTAssertEqual(f.hub.route(type: "notification", fields: [:], from: s24.id), .passToPrimaryHandlers)
     }
 
@@ -197,6 +197,41 @@ final class PeerHubTests: XCTestCase {
         XCTAssertTrue(clipTexts(to: pad).isEmpty)
         XCTAssertEqual(f.copy("y", on: pad), .handled)
         XCTAssertEqual(f.clipboard.applied.count, 1, "its clips are ignored too")
+    }
+
+    // MARK: Battery
+
+    private func status(level: Int, charging: Bool) -> [String: Any] {
+        ["battery": ["level": level, "isCharging": charging], "isPaired": true,
+         "music": ["isPlaying": false, "title": "", "artist": "", "volume": 5, "isMuted": false]]
+    }
+
+    func testPeerBatteryIsRecordedButItsStatusGoesNoFurther() {
+        connectPhoneAndPad()
+        XCTAssertEqual(f.hub.route(type: "status", fields: status(level: 18, charging: false), from: pad.id), .handled)
+        XCTAssertEqual(f.hub.connectedDevices.last?.battery, BatteryReading(level: 18, isCharging: false))
+    }
+
+    func testPrimaryStatusIsRecordedAndStillHandledAsBefore() {
+        connectPhoneAndPad()
+        XCTAssertEqual(f.hub.route(type: "status", fields: status(level: 77, charging: true), from: s24.id), .passToPrimaryHandlers)
+        XCTAssertEqual(f.hub.connectedDevices.first?.battery, BatteryReading(level: 77, isCharging: true))
+    }
+
+    func testUnchangedBatteryDoesNotNotify() {
+        connectPhoneAndPad()
+        let before = f.observer.snapshots.count
+        _ = f.hub.route(type: "status", fields: status(level: 50, charging: false), from: pad.id)
+        _ = f.hub.route(type: "status", fields: status(level: 50, charging: false), from: pad.id)
+        XCTAssertEqual(f.observer.snapshots.count, before + 1)
+    }
+
+    func testMalformedBatteryIsIgnoredAndLevelsAreClamped() {
+        connectPhoneAndPad()
+        _ = f.hub.route(type: "status", fields: ["battery": ["level": "high"]], from: pad.id)
+        XCTAssertNil(f.hub.connectedDevices.last?.battery)
+        _ = f.hub.route(type: "status", fields: status(level: 140, charging: false), from: pad.id)
+        XCTAssertEqual(f.hub.connectedDevices.last?.battery?.level, 100)
     }
 
     // MARK: Disconnects
