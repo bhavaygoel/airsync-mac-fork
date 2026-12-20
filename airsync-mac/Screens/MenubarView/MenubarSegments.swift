@@ -59,6 +59,17 @@ struct TopSegmentView: View {
                     )
                     
                     GlassButtonView(
+                        label: "Send current tab",
+                        systemImage: "safari",
+                        iconOnly: true,
+                        circleSize: toolButtonSize,
+                        action: {
+                            CurrentTabSender.sendCurrentTab()
+                        }
+                    )
+                    .help("Send the current browser tab to your devices")
+
+                    GlassButtonView(
                         label: "QuickShare",
                         systemImage: "square.and.arrow.up",
                         iconOnly: true,

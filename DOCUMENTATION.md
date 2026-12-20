@@ -631,6 +631,8 @@ Fields:
 
 `sensitive` is optional and only sent when true (passwords, one-time codes). Sensitive text is never logged or shown in a notification, never sent over Bluetooth, and is wiped from the Mac clipboard after 90 seconds.
 
+The Mac checks its own clipboard every 0.5 seconds. It sends Mac clips over Bluetooth only when no device is reachable over the WebSocket (never both). Its "Clipboard updated" notification names the source device but not the text.
+
 With several devices connected the Mac relays: a clip from any device is written to the Mac clipboard and sent, with the same `sensitive` flag, to every other device that has the `clipboardText` capability, never back to its source. A clip copied on the Mac goes to every such device. The Mac drops a clip whose text matches the one it handled less than 3 seconds earlier, so devices echoing a received clip cannot start a loop. Text over 1,000,000 bytes is dropped.
 
 ---

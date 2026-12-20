@@ -94,12 +94,18 @@ final class PeerHub {
 
     // MARK: - Outgoing
 
+    enum MacClipboardDelivery: Equatable {
+        /// The same text was just handled; nothing was sent.
+        case suppressedAsEcho
+        /// Sent over the WebSocket to this many devices (zero when none is connected).
+        case sent(deviceCount: Int)
+    }
+
     /// Sends a clip copied on the Mac to every connected device that syncs the clipboard.
-    /// Returns the number of devices it was sent to.
     @discardableResult
-    func broadcastMacClipboard(_ payload: ClipboardPayload) -> Int {
-        guard echoGuard.admit(payload, at: now()) else { return 0 }
-        return send(payload, to: registry.sessions(with: .clipboardText))
+    func broadcastMacClipboard(_ payload: ClipboardPayload) -> MacClipboardDelivery {
+        guard echoGuard.admit(payload, at: now()) else { return .suppressedAsEcho }
+        return .sent(deviceCount: send(payload, to: registry.sessions(with: .clipboardText)))
     }
 
     /// Asks a peer to disconnect. The device stops reconnecting on its own, as when the user

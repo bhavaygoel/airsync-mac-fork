@@ -90,7 +90,7 @@ final class MacInfoHandshakeReplyProvider: HandshakeReplyProvider {
 /// sensitive clips (host-only, concealed markers, 90-second wipe, no notification).
 final class AppStateClipboardSink: ClipboardSink {
     func applyClipboard(_ payload: ClipboardPayload, from device: DeviceDescriptor) {
-        AppState.shared.updateClipboardFromAndroid(payload.text, sensitive: payload.sensitive)
+        AppState.shared.updateClipboardFromAndroid(payload.text, sensitive: payload.sensitive, sourceName: device.name)
     }
 }
 
