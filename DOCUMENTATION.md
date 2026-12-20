@@ -717,6 +717,12 @@ With several devices connected the Mac relays: a clip from any device is written
 
 ---
 
+### 18c. USB connection (fork)
+
+With **Settings › Sync › Sync over USB cable** on, the Mac runs `adb -s <serial> reverse tcp:<port> tcp:<port>` for every device plugged in with USB debugging, checking every 10 seconds. A device can then reach the sync server at `ws://127.0.0.1:<port>/socket` through the cable and should try that address first. The Mac treats `127.0.0.1` as a local address, so a USB session can replace the same device's Wi-Fi session. Nothing else changes in the protocol.
+
+---
+
 ### 19. Find Device and Find Mac (fork)
 
 **Direction:** Mac → device (`findDevice`), device → Mac (`findMac`)
