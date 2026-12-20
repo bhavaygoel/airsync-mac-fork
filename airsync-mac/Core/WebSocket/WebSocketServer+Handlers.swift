@@ -595,6 +595,13 @@ extension WebSocketServer {
                 MacRemoteManager.shared.increaseBrightness()
             case "brightness_down":
                 MacRemoteManager.shared.decreaseBrightness()
+            case "display_sleep":
+                MacShortcutsService.shared.sleepDisplay()
+            case "run_shortcut":
+                // Only shortcuts ticked in Settings › Sync › Remote Controls run.
+                if let name = dict["name"] as? String {
+                    MacShortcutsService.shared.runShortcut(named: name)
+                }
             default: break
             }
         }
@@ -723,6 +730,8 @@ extension WebSocketServer {
                 jsonDict["model"] = modelId
                 jsonDict["type"] = categoryType
                 jsonDict["isPlus"] = isPlusSubscription
+                // Fork: shortcuts the user allowed devices to run (remoteControl run_shortcut).
+                jsonDict["shortcuts"] = MacShortcutsService.shared.namesForDevices
 
                 let messageDict: [String: Any] = [
                     "type": "macInfo",

@@ -224,6 +224,10 @@ struct SyncSettingsView: View {
                                     showRemoteSheet = true
                                 }
                             }
+
+                            Divider()
+
+                            AllowedShortcutsView()
                         }
                         .padding()
                         .glassBoxIfAvailable(radius: 18)

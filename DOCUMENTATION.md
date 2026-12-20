@@ -722,6 +722,20 @@ The Mac sends `findDevice` only to devices that list `findDevice` in their hands
 
 ---
 
+### 20. Mac Controls from the Main Device (fork)
+
+**Direction:** device → Mac, as `remoteControl` actions (main device only; peers can't send `remoteControl`)
+
+```json
+{"type": "remoteControl", "data": {"action": "lock_screen"}}
+{"type": "remoteControl", "data": {"action": "display_sleep"}}
+{"type": "remoteControl", "data": {"action": "run_shortcut", "name": "Meeting Mode"}}
+```
+
+`lock_screen` already existed upstream. `display_sleep` runs `pmset displaysleepnow`. `run_shortcut` runs a macOS Shortcut only if the user ticked that exact name in Settings › Sync › Remote Controls; anything else is refused. The ticked names are sent to devices in `macInfo` as `"shortcuts": ["Meeting Mode", …]` so a device can offer them as buttons or a tile.
+
+---
+
 ## File Transfer Protocol
 
 File transfers in AirSync are implemented with reliability mechanisms including chunked transmission, checksums, and sliding window acknowledgments.
