@@ -284,6 +284,23 @@ JSON string → WebSocket text frame
 
 This message must be sent immediately after connection establishment. The server automatically responds with a `macInfo` message.
 
+#### Multiple devices (fork)
+
+More than one device can be connected at once. Every device that sends a valid `device` message gets its own `macInfo` reply.
+
+- The first device to connect is the **primary**. It keeps every feature (notifications, calls, media, mirroring, ADB).
+- Any other device, identified by a different `id`, joins as a **peer**. A peer takes part in clipboard sync only: the Mac accepts `device`, `clipboardUpdate` and `userDisconnected` from it and drops every other message type.
+- The same `id` connecting again replaces its old session. For the primary this happens only when it connects on a private-network address; a second non-local session of the primary is ignored, as before.
+- A session that has not sent `device` may not send anything else.
+
+Optional fields a client may add to `data` (stock Android clients send neither):
+
+| Field | Type | Meaning | Default when missing |
+| --- | --- | --- | --- |
+| `id` | string | Stable device id. Needed to be told apart from other devices. | treated as the primary device |
+| `platform` | string | `android`, `windows`, `linux`, … | `android` |
+| `capabilities` | string[] | Any of `clipboardText`, `notifications`, `mirroring`, `calls`, `media`. A device without `clipboardText` gets no clips and its clips are ignored. | all of them |
+
 ---
 
 ### 2. MacInfo Message
@@ -598,7 +615,7 @@ Fields:
 
 ### 14. Clipboard Update
 
-**Direction:** Android → Mac
+**Direction:** Both ways
 
 **Purpose:** Synchronize clipboard content
 
@@ -606,10 +623,15 @@ Fields:
 {
   "type": "clipboardUpdate",
   "data": {
-    "text": "Clipboard content here"
+    "text": "Clipboard content here",
+    "sensitive": true
   }
 }
 ```
+
+`sensitive` is optional and only sent when true (passwords, one-time codes). Sensitive text is never logged or shown in a notification, never sent over Bluetooth, and is wiped from the Mac clipboard after 90 seconds.
+
+With several devices connected the Mac relays: a clip from any device is written to the Mac clipboard and sent, with the same `sensitive` flag, to every other device that has the `clipboardText` capability, never back to its source. A clip copied on the Mac goes to every such device. The Mac drops a clip whose text matches the one it handled less than 3 seconds earlier, so devices echoing a received clip cannot start a loop. Text over 1,000,000 bytes is dropped.
 
 ---
 
