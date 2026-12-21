@@ -24,8 +24,16 @@ final class HandshakeResolverTests: XCTestCase {
                        .replacePrimary(previous: a.id))
     }
 
-    func testSameDeviceOnANonLocalAddressIsIgnored() {
-        XCTAssertEqual(resolve(phone, session: b, local: false, primary: a.id, primaryDevice: phone), .ignore)
+    func testSameDeviceReconnectingOverAVPNReplacesPrimary() {
+        // Left home: the Wi-Fi socket may still look open on the Mac when the tunnel one arrives
+        XCTAssertEqual(resolve(phone, session: b, local: false, primary: a.id, primaryDevice: phone),
+                       .replacePrimary(previous: a.id))
+    }
+
+    func testClientWithoutIdOnANonLocalAddressIsIgnored() {
+        let oldClient = Handshake.device(Handshake.android(id: "", name: "Old phone"))
+        XCTAssertEqual(resolve(oldClient, session: b, local: false, primary: a.id, primaryDevice: oldClient), .ignore)
+        XCTAssertEqual(resolve(oldClient, session: b, local: false, primary: a.id, primaryDevice: phone), .ignore)
     }
 
     func testPrimarySocketThatHasNotIdentifiedItselfIsNotKickedOut() {

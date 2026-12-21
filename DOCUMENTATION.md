@@ -754,6 +754,20 @@ The Mac sends `findDevice` only to devices that list `findDevice` in their hands
 
 ---
 
+### 21. Reaching the Mac over a VPN (fork)
+
+The sync server listens on every interface, so a device on the same VPN as the Mac (WireGuard, Tailscale or another tunnel) can reach it at the Mac's VPN address. The Mac lists those addresses in its QR code as one more parameter, after `key`:
+
+```
+airsync://192.168.1.20:6996?name=MacBook?plus=false?key=<key>?vpn=10.20.30.5,100.101.102.103
+```
+
+`vpn` holds up to 4 addresses found on tunnel interfaces (`utun`, `ipsec`, `ppp`, `wg`, `tun`, `tap`), and only private (RFC 1918), shared (100.64.0.0/10) or unique-local IPv6 (fc00::/7) ones: the Mac never offers a public address. Clients that don't know the parameter ignore it. A device should try the home-network addresses first and the VPN addresses after a short delay.
+
+When the same device (same handshake `id`) handshakes again while its old session is still primary, the new session replaces it whatever address it used, because a device keeps one connection: leaving home, the Wi-Fi socket can still look open when the tunnel one arrives. Clients without an `id` keep upstream's rule, where only a local address may replace the primary.
+
+---
+
 ## File Transfer Protocol
 
 File transfers in AirSync are implemented with reliability mechanisms including chunked transmission, checksums, and sliding window acknowledgments.

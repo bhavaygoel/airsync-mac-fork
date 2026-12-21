@@ -14,8 +14,8 @@ enum HandshakeOutcome: Equatable {
     case replacePrimary(previous: SessionID)
     /// A different device: it joins as a clipboard peer and the primary is left alone.
     case peer
-    /// A second, non-local session of the primary device (for example over a VPN while it is
-    /// also on Wi-Fi). Ignored so the local session stays primary, as upstream does.
+    /// A second, non-local session from a client that sends no device id (an old app), while a
+    /// primary is connected. Ignored so the local session stays primary, as upstream does.
     case ignore
 }
 
@@ -43,7 +43,18 @@ enum HandshakeResolver {
         if isDifferentDevice(device, primaryDevice) {
             return .peer
         }
-        return isLocalAddress ? .replacePrimary(previous: currentPrimary) : .ignore
+        // A device keeps one connection to the Mac, so a new handshake from the same identified
+        // device means its old connection is gone (it left home and came back over WireGuard or
+        // Tailscale, or came home and switched to Wi-Fi), even if the Mac hasn't noticed yet.
+        // Without ids it could be another device, so upstream's local-only rule applies.
+        if isLocalAddress || isSameIdentifiedDevice(device, primaryDevice) {
+            return .replacePrimary(previous: currentPrimary)
+        }
+        return .ignore
+    }
+
+    static func isSameIdentifiedDevice(_ lhs: DeviceDescriptor, _ rhs: DeviceDescriptor) -> Bool {
+        !lhs.deviceId.isEmpty && lhs.deviceId == rhs.deviceId
     }
 
     /// Two handshakes come from different devices only when both carry an id and the ids differ.
