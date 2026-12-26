@@ -768,6 +768,17 @@ When the same device (same handshake `id`) handshakes again while its old sessio
 
 ---
 
+### 22. Bluetooth LE packets (fork)
+
+The packet format is unchanged: `[index: UInt16 BE][total: UInt16 BE][payload]`. The fork adds limits both apps follow:
+
+- A packet is at most one ATT payload: `maximumWriteValueLength(for: .withoutResponse)` on the Mac, negotiated MTU − 3 on the phone. The phone's packets used to be 3 bytes too long.
+- A message is at most 64 KB; longer ones aren't sent.
+- The Mac sends packets as writes without response, paced by CoreBluetooth's flow control, when the characteristic allows it. The phone sends one notification at a time across all characteristics.
+- A receiver starts a message over at index 0 or when `total` changes, so a lost packet costs only that message.
+
+---
+
 ## File Transfer Protocol
 
 File transfers in AirSync are implemented with reliability mechanisms including chunked transmission, checksums, and sliding window acknowledgments.

@@ -9,7 +9,10 @@ class BLECentralManager: NSObject, ObservableObject {
     private var discoveredPeripheral: CBPeripheral?
     
     private var characteristics: [CBUUID: CBCharacteristic] = [:]
-    private var chunkBuffers: [CBUUID: [Int: Data]] = [:]
+    // Fork: reassembly that starts over on each new message, and packets waiting for the link
+    private var assemblers: [CBUUID: BLEMessageAssembler] = [:]
+    private var pendingWrites: [(uuid: CBUUID, packet: Data)] = []
+    private static let maxPendingWrites = 4096
     private var discoveredServices: Set<CBUUID> = []
     private var requestedServices: Set<CBUUID> = []
     private var hasAttemptedAuth = false
@@ -170,12 +173,50 @@ class BLECentralManager: NSObject, ObservableObject {
         peripheral.writeValue(data, for: char, type: writeType)
     }
     
+    /// Sends a text message in packets. Fork: packets go as writes without response, paced by
+    /// CoreBluetooth's flow control (`canSendWriteWithoutResponse`, `peripheralIsReady`), so
+    /// several can leave per connection event instead of one per round trip. The link layer still
+    /// acknowledges every packet, so they aren't lost while the connection holds.
     func writeChunked(characteristicUUID: CBUUID, payload: String) {
-        let mtu = discoveredPeripheral?.maximumWriteValueLength(for: .withoutResponse) ?? 20
-        let chunks = BLEChunkUtil.splitIntoChunks(payload: payload, mtu: mtu)
-        for chunk in chunks {
-            write(characteristicUUID: characteristicUUID, data: chunk)
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.writeChunked(characteristicUUID: characteristicUUID, payload: payload) }
+            return
         }
+        resetWatchdog()
+        guard let peripheral = discoveredPeripheral, let char = characteristics[characteristicUUID] else { return }
+        // Packets stay within one ATT packet (MTU - 3): the phone doesn't handle long writes
+        let length = peripheral.maximumWriteValueLength(for: .withoutResponse)
+        let packets = BLEPacketing.split(Data(payload.utf8), maxPacketLength: length)
+        guard !packets.isEmpty else {
+            if !payload.isEmpty { print("[BLE] Message too large for Bluetooth, not sent (\(payload.utf8.count) bytes)") }
+            return
+        }
+        guard char.properties.contains(.writeWithoutResponse) else {
+            // CoreBluetooth queues writes with response and sends them in order
+            packets.forEach { peripheral.writeValue($0, for: char, type: .withResponse) }
+            return
+        }
+        guard pendingWrites.count + packets.count <= Self.maxPendingWrites else {
+            print("[BLE] Send queue full, message dropped")
+            return
+        }
+        pendingWrites.append(contentsOf: packets.map { (uuid: characteristicUUID, packet: $0) })
+        drainPendingWrites()
+    }
+
+    private func drainPendingWrites() {
+        guard let peripheral = discoveredPeripheral else {
+            pendingWrites.removeAll()
+            return
+        }
+        var sent = 0
+        while sent < pendingWrites.count, peripheral.canSendWriteWithoutResponse {
+            let next = pendingWrites[sent]
+            sent += 1
+            guard let char = characteristics[next.uuid] else { continue }
+            peripheral.writeValue(next.packet, for: char, type: .withoutResponse)
+        }
+        pendingWrites.removeFirst(sent)
     }
     
     var discoveredBLEDevices: [DiscoveredDevice] {
@@ -379,7 +420,8 @@ extension BLECentralManager: CBCentralManagerDelegate {
         discoveredPeripheral = nil
         connectedDeviceName = nil
         characteristics.removeAll()
-        chunkBuffers.removeAll()
+        assemblers.removeAll()
+        pendingWrites.removeAll()
         discoveredServices.removeAll()
         requestedServices.removeAll()
         hasAttemptedAuth = false
@@ -550,7 +592,7 @@ extension BLECentralManager: CBPeripheralDelegate {
     }
     
     func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
-        print("[BLE] Peripheral ready to send write without response")
+        drainPendingWrites()
     }
     
     func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
@@ -564,20 +606,13 @@ extension BLECentralManager: CBPeripheralDelegate {
     }
     
     private func handleChunkedUpdate(uuid: CBUUID, data: Data) {
-        guard let (current, total) = BLEChunkUtil.parseHeader(from: data) else { return }
-        let payload = BLEChunkUtil.getPayload(from: data)
-        
-        var buffer = chunkBuffers[uuid] ?? [:]
-        buffer[current] = payload
-        chunkBuffers[uuid] = buffer
-        
-        if buffer.count == total {
-            let completePayload = BLEChunkUtil.reassemble(chunks: buffer)
-            print("[BLE] Received complete chunked payload for \(uuid)")
-            chunkBuffers.removeValue(forKey: uuid)
-            
-            // Route to BLETransportBridge
-            BLETransportBridge.shared.handleIncoming(uuid: uuid, payload: completePayload)
-        }
+        var assembler = assemblers[uuid] ?? BLEMessageAssembler()
+        let message = assembler.accept(data)
+        assemblers[uuid] = assembler
+        guard let message, let completePayload = String(data: message, encoding: .utf8) else { return }
+        print("[BLE] Received complete chunked payload for \(uuid)")
+
+        // Route to BLETransportBridge
+        BLETransportBridge.shared.handleIncoming(uuid: uuid, payload: completePayload)
     }
 }
