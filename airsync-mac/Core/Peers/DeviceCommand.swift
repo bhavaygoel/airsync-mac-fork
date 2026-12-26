@@ -39,6 +39,11 @@ protocol DeviceCommandHandler: AnyObject {
 enum MacToDeviceCommand {
     /// Ring the device at full volume, even on silent (`true`), or stop (`false`).
     case findDevice(ring: Bool)
+    /// The Mac stopped ringing after the device asked "find my Mac" (Stop on the Mac, or the time
+    /// limit), so the device can stop offering Stop. Apps that don't know it ignore it.
+    case findMacStopped
+
+    static let findMacStoppedType = "findMacStopped"
 
     var message: Data? {
         switch self {
@@ -47,6 +52,11 @@ enum MacToDeviceCommand {
                 "type": "findDevice",
                 "data": ["action": ring ? "start" : "stop"],
             ])
+        case .findMacStopped:
+            return try? JSONSerialization.data(withJSONObject: [
+                "type": Self.findMacStoppedType,
+                "data": [String: Any](),
+            ])
         }
     }
 
@@ -54,6 +64,8 @@ enum MacToDeviceCommand {
     var requiredCapability: DeviceCapabilities {
         switch self {
         case .findDevice: return .findDevice
+        // Only the fork's apps send findMac, and they all declare findDevice.
+        case .findMacStopped: return .findDevice
         }
     }
 }

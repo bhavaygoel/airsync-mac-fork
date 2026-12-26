@@ -84,4 +84,15 @@ final class FindMyMacAlarmTests: XCTestCase {
         XCTAssertEqual(volume.volume, 55)
         XCTAssertEqual(sound.events, ["start", "stop"])
     }
+
+    func testReportsEveryWayARingEnds() {
+        var stops = 0
+        alarm.onStopped = { stops += 1 }
+        alarm.start(); alarm.stop()
+        XCTAssertEqual(stops, 1)
+        alarm.start(); scheduler.runAll()
+        XCTAssertEqual(stops, 2, "the time limit counts as an end too")
+        alarm.stop()
+        XCTAssertEqual(stops, 2, "stopping while silent reports nothing")
+    }
 }
