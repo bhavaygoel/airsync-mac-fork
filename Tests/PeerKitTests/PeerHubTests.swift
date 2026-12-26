@@ -52,6 +52,31 @@ final class PeerHubTests: XCTestCase {
         XCTAssertEqual(routes, ["Galaxy S24": .usb, "Xiaomi Pad 7": .vpn, "Tab": .localNetwork])
     }
 
+    func testAPeerCanBecomeTheMainDevice() {
+        connectPhoneAndPad()
+        XCTAssertTrue(f.hub.makePrimary(pad.id))
+        XCTAssertEqual(f.primary.primarySession, pad.id)
+        XCTAssertEqual(f.primary.adopted, [s24.id, pad.id], "the Pad runs the single-device handshake now")
+        let roles = Dictionary(uniqueKeysWithValues: f.hub.connectedDevices.map { ($0.descriptor.name, $0.role) })
+        XCTAssertEqual(roles, ["Galaxy S24": .peer, "Xiaomi Pad 7": .primary])
+        XCTAssertTrue(f.transport.closed.isEmpty, "the phone stays connected")
+    }
+
+    func testOnlyAConnectedPeerCanBecomeTheMainDevice() {
+        connectPhoneAndPad()
+        XCTAssertFalse(f.hub.makePrimary(s24.id), "already the main device")
+        XCTAssertFalse(f.hub.makePrimary(tab.id), "never connected")
+        f.hub.sessionClosed(pad.id)
+        XCTAssertFalse(f.hub.makePrimary(pad.id), "gone")
+    }
+
+    func testTheOldMainDeviceIsTreatedAsAPeerAfterTheSwitch() {
+        connectPhoneAndPad()
+        f.hub.makePrimary(pad.id)
+        XCTAssertEqual(f.hub.route(type: "notification", fields: [:], from: s24.id), .dropped)
+        XCTAssertEqual(f.hub.route(type: "notification", fields: [:], from: pad.id), .passToPrimaryHandlers)
+    }
+
     func testPrimaryReconnectingLocallyReplacesItsOldSession() {
         f.connect(s24)
         f.handshake(s24, Handshake.android(id: "s24", name: "Galaxy S24"))

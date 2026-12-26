@@ -1260,6 +1260,22 @@ class AppState: ObservableObject {
         }
     }
 
+    /// Fork: another connected device is about to become the main device. Ends what belonged to
+    /// the old one (mirroring, its notifications and status, ADB) without disconnecting it; it
+    /// stays connected for the clipboard. Call on the main thread, before the switch.
+    func mainDeviceWillChange() {
+        CallAudioPauseService.shared.phoneDisconnected()
+        isNativeMirroring = false
+        isNativeDesktopMirroring = false
+        isSidebarMirroring = false
+        ScrcpyServerManager.shared.stopActiveSession()
+        ADBConnector.disconnectADB()
+        notifications.removeAll()
+        status = nil
+        currentDeviceWallpaperBase64 = nil
+        isAndroidLocked = false
+    }
+
     func disconnectDevice(manual: Bool = false) {
         DispatchQueue.main.async {
             CallAudioPauseService.shared.phoneDisconnected()

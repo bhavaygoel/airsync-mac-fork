@@ -36,6 +36,13 @@ extension WebSocketServer {
         LowBatteryAlertService.shared.devicesChanged(devices)
     }
 
+    /// Makes a connected clipboard peer the main device (from the device list in the menu bar).
+    func makeMainDevice(_ session: SessionID) {
+        guard connectedDevices.contains(where: { $0.session == session && $0.role == .peer }) else { return }
+        AppState.shared.mainDeviceWillChange()
+        peerHub.makePrimary(session)
+    }
+
     /// Asks a clipboard peer to disconnect (from the device list in the menu bar).
     func disconnectPeer(_ session: SessionID) {
         peerHub.disconnectPeer(session)
