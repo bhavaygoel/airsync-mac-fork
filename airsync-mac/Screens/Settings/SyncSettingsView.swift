@@ -11,6 +11,7 @@ import UserNotifications
 struct SyncSettingsView: View {
     @ObservedObject var appState = AppState.shared
     @AppStorage(VerificationCodeClipboard.settingKey) private var copyVerificationCodes = true
+    @AppStorage(USBSyncSettings.enabledKey) private var syncOverUSB = false
     @State private var showingPlusPopover = false
     @State private var showRemoteSheet = false
 
@@ -172,6 +173,12 @@ struct SyncSettingsView: View {
                                     .disabled(!appState.isClipboardSyncEnabled)
                             }
                             .opacity(appState.isClipboardSyncEnabled ? 1.0 : 0.5)
+
+                            SettingsToggleView(name: "Sync over USB cable", icon: "cable.connector", isOn: $syncOverUSB)
+                            Text("With USB debugging on, devices running the AirSync fork stay connected through the cable when Wi-Fi is off. Needs adb.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
 
                             SettingsToggleView(name: "Copy verification codes to the Mac", icon: "key.fill", isOn: $copyVerificationCodes)
                             Text("When a phone notification has a one-time code, it is copied to the Mac clipboard only, hidden from clipboard history and cleared after 90 seconds.")

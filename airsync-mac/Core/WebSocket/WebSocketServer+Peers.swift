@@ -16,7 +16,7 @@ extension WebSocketServer {
             replyProvider: MacInfoHandshakeReplyProvider(server: self),
             clipboardSink: AppStateClipboardSink(),
             logger: ConsolePeerLogger(),
-            isLocalAddress: { [weak self] address in self?.ipIsPrivatePreferred(address) ?? false }
+            isLocalAddress: NetworkAddressClassifier.isLocal
         )
         hub.observer = ConnectedDevicesPublisher(server: self)
         hub.commandHandler = FindMyMacService.shared

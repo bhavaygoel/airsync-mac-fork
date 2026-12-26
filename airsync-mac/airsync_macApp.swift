@@ -67,6 +67,7 @@ struct airsync_macApp: App {
             chosenPort = UInt16(rawPortInt)
         }
         WebSocketServer.shared.start(port: UInt16(chosenPort))
+        USBTunnelService.shared.start()
 
         Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in
             guard AppState.shared.device != nil else { return }
