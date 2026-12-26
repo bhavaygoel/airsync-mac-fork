@@ -22,7 +22,9 @@ enum BluetoothMessagePolicy {
     ]
 
     /// What the Mac never sends over Bluetooth: the Wi-Fi handshake reply, images, file lists.
-    static let neverSent: Set<String> = ["macInfo", "clipboardImage", "appIcons", "browseLs"]
+    static let neverSent: Set<String> = [
+        "macInfo", "clipboardImage", "appIcons", "browseLs", "recentPhotosRequest", "photoRequest",
+    ]
 
     static func mayReceive(type: String) -> Bool {
         receivable.contains(type)

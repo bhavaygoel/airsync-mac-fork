@@ -44,6 +44,10 @@ enum MacToDeviceCommand {
     case findMacStopped
     /// Ask the phone to post the notification its hotspot routine waits for (fork).
     case hotspot(on: Bool)
+    /// Ask for the newest photos' thumbnails (fork, RecentPhotos.swift).
+    case recentPhotos(limit: Int)
+    /// Ask for one photo in full, by the id from the list.
+    case photo(id: String)
 
     static let findMacStoppedType = "findMacStopped"
     static let hotspotType = "hotspotRequest"
@@ -65,6 +69,14 @@ enum MacToDeviceCommand {
                 "type": Self.hotspotType,
                 "data": ["action": on ? "on" : "off"],
             ])
+        case .recentPhotos(let limit):
+            return try? JSONSerialization.data(withJSONObject: [
+                "type": "recentPhotosRequest",
+                "data": ["limit": min(max(limit, 1), RecentPhotos.maxPhotos)],
+            ])
+        case .photo(let id):
+            guard RecentPhotos.isValidID(id) else { return nil }
+            return try? JSONSerialization.data(withJSONObject: ["type": "photoRequest", "data": ["id": id]])
         }
     }
 
@@ -75,6 +87,7 @@ enum MacToDeviceCommand {
         // Only the fork's apps send findMac, and they all declare findDevice.
         case .findMacStopped: return .findDevice
         case .hotspot: return .hotspotTrigger
+        case .recentPhotos, .photo: return .recentPhotos
         }
     }
 }

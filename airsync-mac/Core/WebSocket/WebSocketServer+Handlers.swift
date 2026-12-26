@@ -40,6 +40,14 @@ extension WebSocketServer {
             forwardCallEventToPeers(message)
         case .callControlRequest:
             handleCallControlRequest(message)
+        case .recentPhotos:
+            if let fields = message.data.value as? [String: Any] {
+                RecentPhotosStore.shared.receiveList(RecentPhotos.decodeList(fields: fields))
+            }
+        case .photoData:
+            if let fields = message.data.value as? [String: Any], let result = RecentPhotos.decodePhoto(fields: fields) {
+                RecentPhotosStore.shared.receivePhoto(result)
+            }
         case .callProgress:
             handleCallProgress(message)
         case .notificationActionResponse:

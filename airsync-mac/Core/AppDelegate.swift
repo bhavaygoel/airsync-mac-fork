@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBarManager: MenuBarManager?
 
     func applicationWillTerminate() {
+        RecentPhotosStore.shared.clearFolder()
         AppState.shared.disconnectDevice()
         if AppState.shared.adbConnected {
             ADBConnector.disconnectADB()
