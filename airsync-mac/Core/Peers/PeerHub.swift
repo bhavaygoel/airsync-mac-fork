@@ -112,6 +112,18 @@ final class PeerHub {
         return .sent(deviceCount: send(payload, to: registry.sessions(with: .clipboardText)))
     }
 
+    /// Sends a clip from the Mac to one chosen device only. Returns `false` when that device is
+    /// gone or doesn't sync the clipboard.
+    @discardableResult
+    func sendMacClipboard(_ payload: ClipboardPayload, toDevice session: SessionID) -> Bool {
+        guard let device = registry.device(for: session),
+              device.descriptor.capabilities.contains(.clipboardText) else { return false }
+        echoGuard.note(payload, at: now())
+        let delivered = send(payload, to: [session]) == 1
+        logger.log("[peers] Clip (\(payload.logDescription)) sent to \(session) only: \(delivered)")
+        return delivered
+    }
+
     /// Asks a peer to disconnect. The device stops reconnecting on its own, as when the user
     /// disconnects on the device. Has no effect on the primary, which the existing UI manages.
     func disconnectPeer(_ session: SessionID) {

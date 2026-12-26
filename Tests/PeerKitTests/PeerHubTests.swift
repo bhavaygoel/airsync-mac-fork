@@ -199,6 +199,36 @@ final class PeerHubTests: XCTestCase {
         XCTAssertEqual(f.clipboard.applied.count, 1, "its clips are ignored too")
     }
 
+    // MARK: Send to one device
+
+    func testSendToOneDeviceReachesOnlyThatDevice() {
+        connectPhoneAndPad()
+        XCTAssertTrue(f.hub.sendMacClipboard(ClipboardPayload(text: "for the pad", sensitive: false)!, toDevice: pad.id))
+        XCTAssertEqual(clipTexts(to: pad), ["for the pad"])
+        XCTAssertTrue(clipTexts(to: s24).isEmpty)
+    }
+
+    func testSendToOneDeviceWorksEvenRightAfterTheSameBroadcast() {
+        connectPhoneAndPad()
+        let payload = ClipboardPayload(text: "again", sensitive: false)!
+        _ = f.hub.broadcastMacClipboard(payload)
+        XCTAssertTrue(f.hub.sendMacClipboard(payload, toDevice: pad.id), "an explicit send is never treated as an echo")
+    }
+
+    func testEchoOfATargetedSendIsDropped() {
+        connectPhoneAndPad()
+        _ = f.hub.sendMacClipboard(ClipboardPayload(text: "to pad", sensitive: false)!, toDevice: pad.id)
+        f.clock.advance(0.5)
+        f.copy("to pad", on: pad)
+        XCTAssertTrue(f.clipboard.applied.isEmpty)
+        XCTAssertTrue(clipTexts(to: s24).isEmpty, "the phone doesn't get the pad's clip by way of an echo")
+    }
+
+    func testSendToUnknownOrNonClipboardDeviceFails() {
+        connectPhoneAndPad()
+        XCTAssertFalse(f.hub.sendMacClipboard(ClipboardPayload(text: "x", sensitive: false)!, toDevice: FakeSocket("gone").id))
+    }
+
     // MARK: Battery
 
     private func status(level: Int, charging: Bool) -> [String: Any] {
