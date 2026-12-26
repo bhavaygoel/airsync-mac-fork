@@ -16,7 +16,8 @@ extension WebSocketServer {
         lock.lock()
         defer { lock.unlock() }
         guard primarySessionID != nil else { return }
-        activeSessions.forEach { $0.writeText(message) }
+        // Fork: sealed like every other message (upstream wrote the raw text).
+        activeSessions.forEach { writeEncrypted(Data(message.utf8), to: $0) }
     }
 
     @discardableResult
@@ -30,7 +31,8 @@ extension WebSocketServer {
         defer { lock.unlock() }
         guard let pId = primarySessionID,
               let session = activeSessions.first(where: { ObjectIdentifier($0) == pId }) else {
-            return false
+            // Fork: no Wi-Fi session, so try the encrypted Bluetooth link with the same message
+            return sendOverBluetooth(data)
         }
         writeEncrypted(data, to: session)
         return true
@@ -58,11 +60,12 @@ extension WebSocketServer {
 
     /// Callers hold `lock`.
     private func writeEncrypted(_ data: Data, to session: WebSocketSession) {
-        if let key = symmetricKey, let encrypted = encryptData(data, using: key) {
-            session.writeText(encrypted)
-        } else if let message = String(data: data, encoding: .utf8) {
-            session.writeText(message)
+        // Fork: never in the clear. Without a key (or if sealing fails) nothing is written.
+        guard let key = symmetricKey, let encrypted = encryptData(data, using: key) else {
+            print("[websocket] Not sent: no key to encrypt with")
+            return
         }
+        session.writeText(encrypted)
     }
 
     private func sendMessage(type: String, data: [String: Any]) {
@@ -73,8 +76,15 @@ extension WebSocketServer {
         
         do {
             let jsonData = try JSONSerialization.data(withJSONObject: messageDict, options: [])
+            // Fork: the Pad and other peers get the Mac's own state and the Quick Share wake-up
+            if PeerSharingPolicy.copiedToPeers.contains(type) {
+                for peer in connectedDevices where peer.role == .peer {
+                    sendData(jsonData, toSession: peer.session)
+                }
+            }
             let sent = sendDataToFirstAvailable(jsonData)
-            if !sent && BLECentralManager.shared.isAuthenticated {
+            // Older layout: one characteristic per kind of message, for phones without section 22c
+            if !sent && BLECentralManager.shared.isAuthenticated && !BLECentralManager.shared.supportsMessages {
                 sendOverBLE(type: type, data: data)
             }
         } catch {
@@ -197,12 +207,15 @@ extension WebSocketServer {
     }
 
     func dismissNotification(id: String) {
+        // Fork: a peer's notification goes back to the device it came from
+        if sendToNotificationSource(id: id, type: "dismissNotification", data: [:]) { return }
         sendMessage(type: "dismissNotification", data: ["id": id])
     }
 
     func sendNotificationAction(id: String, name: String, text: String? = nil) {
         var data: [String: Any] = ["id": id, "name": name]
         if let t = text, !t.isEmpty { data["text"] = t }
+        if sendToNotificationSource(id: id, type: "notificationAction", data: data) { return }
         sendMessage(type: "notificationAction", data: data)
     }
 

@@ -13,7 +13,10 @@ struct ConnectedDeviceActions {
     var sendClipboard: (ConnectedDevice) -> Void = { _ in }
     var sendCurrentTab: (ConnectedDevice) -> Void = { _ in }
     var disconnectPeer: (ConnectedDevice) -> Void = { _ in }
+    var makeMain: (ConnectedDevice) -> Void = { _ in }
     var ring: (ConnectedDevice, _ on: Bool) -> Void = { _, _ in }
+    /// Shows the pairing code again so another device can join.
+    var addDevice: () -> Void = {}
 }
 
 struct ConnectedDevicesListView: View {
@@ -22,8 +25,18 @@ struct ConnectedDevicesListView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Connected devices")
-                .font(.headline)
+            HStack {
+                Text("Connected devices")
+                    .font(.headline)
+                Spacer()
+                Button(action: actions.addDevice) {
+                    Image(systemName: "plus.circle")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Connect another device")
+                .accessibilityLabel("Connect another device")
+            }
 
             ForEach(devices) { device in
                 ConnectedDeviceRow(device: device, actions: actions)
@@ -51,9 +64,19 @@ struct ConnectedDeviceRow: View {
                 Text(device.descriptor.name)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                Text(DevicePresentation.roleDescription(for: device.role))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Text(DevicePresentation.roleDescription(for: device.role))
+                    if let route = device.route {
+                        Text("·")
+                            .accessibilityHidden(true)
+                        Image(systemName: DevicePresentation.symbolName(for: route))
+                            .accessibilityHidden(true)
+                        Text(DevicePresentation.routeDescription(for: route))
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
             }
 
             Spacer(minLength: 8)
@@ -83,6 +106,14 @@ struct ConnectedDeviceRow: View {
             }
 
             if device.role == .peer {
+                Button { actions.makeMain(device) } label: {
+                    Image(systemName: "star.circle")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Make \(device.descriptor.name) the main device: notifications, calls and mirroring come from it")
+                .accessibilityLabel("Make \(device.descriptor.name) the main device")
+
                 Button { actions.disconnectPeer(device) } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
@@ -103,6 +134,7 @@ struct ConnectedDeviceRow: View {
             }
             if device.role == .peer {
                 Divider()
+                Button("Make Main Device") { actions.makeMain(device) }
                 Button("Disconnect \(device.descriptor.name)") { actions.disconnectPeer(device) }
             }
         }
@@ -150,6 +182,34 @@ enum DevicePresentation {
         !reading.isCharging && reading.level <= 20
     }
 
+    static func routeDescription(for route: ConnectionRoute) -> String {
+        switch route {
+        case .localNetwork: return "Local Wi-Fi"
+        case .vpn: return "VPN"
+        case .usb: return "USB cable"
+        case .bluetooth: return "Bluetooth"
+        }
+    }
+
+    /// Longer wording for tooltips.
+    static func routeHelp(for route: ConnectionRoute) -> String {
+        switch route {
+        case .localNetwork: return "Connected over your local network"
+        case .vpn: return "Connected through a VPN such as WireGuard or Tailscale"
+        case .usb: return "Connected over a USB cable"
+        case .bluetooth: return "Connected over Bluetooth LE"
+        }
+    }
+
+    static func symbolName(for route: ConnectionRoute) -> String {
+        switch route {
+        case .localNetwork: return "wifi"
+        case .vpn: return "lock.shield"
+        case .usb: return "cable.connector"
+        case .bluetooth: return "antenna.radiowaves.left.and.right"
+        }
+    }
+
     static func roleDescription(for role: ConnectedDevice.Role) -> String {
         switch role {
         case .primary: return "Main device"
@@ -174,14 +234,16 @@ enum ConnectedDevicesPreviewData {
             descriptor: DeviceDescriptor(handshake: ["id": "s24", "name": "Galaxy S24"])!,
             role: .primary,
             connectedAt: Date(),
-            battery: BatteryReading(level: 76, isCharging: true)
+            battery: BatteryReading(level: 76, isCharging: true),
+            route: .localNetwork
         ),
         ConnectedDevice(
             session: SessionID(sessions[1]),
             descriptor: DeviceDescriptor(handshake: ["id": "pad7", "name": "Xiaomi Pad 7"])!,
             role: .peer,
             connectedAt: Date(),
-            battery: BatteryReading(level: 18, isCharging: false)
+            battery: BatteryReading(level: 18, isCharging: false),
+            route: .vpn
         ),
     ]
 }

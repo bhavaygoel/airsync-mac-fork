@@ -14,6 +14,10 @@ struct NotificationCardView: View {
     let hideNotification: () -> Void
 
     @State private var isHovering = false
+    /// Fork: private notifications show their text only after a click.
+    @State private var isRevealed = false
+
+    private var isConcealed: Bool { notification.isPrivate == true && !isRevealed }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -24,11 +28,31 @@ struct NotificationCardView: View {
                     .padding(2)
 
                 VStack(alignment: .leading) {
-                    Text(notification.app + " - " + notification.title)
-                        .font(.headline)
+                    if isConcealed {
+                        Text(notification.app)
+                            .font(.headline)
+                        Button {
+                            isRevealed = true
+                        } label: {
+                            Label("Hidden. Click to show", systemImage: "eye.slash")
+                                .font(.body)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Shows the text of this notification")
+                    } else {
+                        Text(notification.app + " - " + notification.title)
+                            .font(.headline)
 
-                    Text(notification.body)
-                        .font(.body)
+                        Text(notification.body)
+                            .font(.body)
+                    }
+
+                    if let source = notification.sourceDevice {
+                        Text("From \(source)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
 
                     if let progressMax = notification.progressMax, progressMax > 0 {
                         let progress = notification.progress ?? 0

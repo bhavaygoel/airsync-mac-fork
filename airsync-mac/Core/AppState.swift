@@ -227,6 +227,7 @@ class AppState: ObservableObject {
         WebDAVManager.shared.unmount()
 
         ScreenLockMonitor.shared.start()
+        WalkAwayLock.shared.refresh()
     }
 
     @Published var isMediaGridOpen = false
@@ -459,8 +460,16 @@ class AppState: ObservableObject {
     
     var isConnectedOverLocalNetwork: Bool {
         guard let device = device, device.isRegularConnection else { return false }
+        if let route = primaryConnectionRoute { return route != .vpn }
         // Tailscale IPs usually start with 100.
         return !device.ipAddress.hasPrefix("100.")
+    }
+
+    /// Fork: how the main device reaches the Mac (local Wi-Fi, VPN, USB or Bluetooth).
+    var primaryConnectionRoute: ConnectionRoute? {
+        guard let device = device else { return nil }
+        if device.isBLE { return .bluetooth }
+        return WebSocketServer.shared.connectedDevices.first { $0.role == .primary }?.route
     }
 
     // Audio player for ringtone
@@ -1252,6 +1261,22 @@ class AppState: ObservableObject {
         }
     }
 
+    /// Fork: another connected device is about to become the main device. Ends what belonged to
+    /// the old one (mirroring, its notifications and status, ADB) without disconnecting it; it
+    /// stays connected for the clipboard. Call on the main thread, before the switch.
+    func mainDeviceWillChange() {
+        CallAudioPauseService.shared.phoneDisconnected()
+        isNativeMirroring = false
+        isNativeDesktopMirroring = false
+        isSidebarMirroring = false
+        ScrcpyServerManager.shared.stopActiveSession()
+        ADBConnector.disconnectADB()
+        notifications.removeAll()
+        status = nil
+        currentDeviceWallpaperBase64 = nil
+        isAndroidLocked = false
+    }
+
     func disconnectDevice(manual: Bool = false) {
         DispatchQueue.main.async {
             CallAudioPauseService.shared.phoneDisconnected()
@@ -1358,8 +1383,16 @@ class AppState: ObservableObject {
         }
     }
 
-    func addNotification(_ notif: Notification) {
+    func addNotification(_ incoming: Notification) {
         DispatchQueue.main.async {
+            // Fork: codes and apps marked private stay off the screen until the user looks
+            var notif = incoming
+            let visibility = NotificationPrivacy.visibility(
+                package: notif.package, title: notif.title, body: notif.body,
+                privateApps: Set(UserDefaults.standard.stringArray(forKey: NotificationPrivacy.privateAppsKey) ?? []),
+                mode: NotificationPrivacy.mode(from: UserDefaults.standard.string(forKey: NotificationPrivacy.modeKey))
+            )
+            notif.isPrivate = visibility == .normal ? nil : true
             var contentChanged = true
             withAnimation {
                 if let idx = self.notifications.firstIndex(where: { $0.nid == notif.nid }) {
@@ -1374,19 +1407,22 @@ class AppState: ObservableObject {
                 VerificationCodeClipboard.copyCodeIfPresent(title: notif.title, body: notif.body, into: self)
             }
             let isAppSilentOnMac = UserDefaults.standard.appSilentNotifications[notif.package] ?? false
+            if visibility == .suppressed { return }
             if notif.priority != "silent" && !isAppSilentOnMac && contentChanged {
                 var appIcon: NSImage? = nil
                 if let iconPath = self.androidApps[notif.package]?.iconUrl {
                     appIcon = NSImage(contentsOfFile: iconPath)
                 }
+                let hidden = visibility == .hidden
                 self.postNativeNotification(
                     id: notif.nid,
                     appName: notif.app,
-                    title: notif.title,
-                    body: notif.body,
+                    title: hidden ? notif.app : notif.title,
+                    body: hidden ? NotificationPrivacy.hiddenBannerBody : notif.body,
                     appIcon: appIcon,
                     package: notif.package,
-                    actions: notif.actions
+                    // A reply box or buttons could show the conversation; leave them out
+                    actions: hidden ? [] : notif.actions
                 )
             }
         }

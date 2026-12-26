@@ -109,7 +109,7 @@ final class MultiDeviceIntegrationTests: XCTestCase {
     func testPeerCannotSendPrimaryOnlyMessages() {
         connectBoth()
         let before = network.primaryOnlyMessages.count
-        // A peer's notification would otherwise land in the Mac's notification list.
+        // A peer's notification goes to the peer notification sink, never to the main device's handlers.
         sendRaw(from: pad, ["type": "notification", "data": ["id": "1", "title": "t", "body": "b", "app": "a", "package": "p"]])
         XCTAssertEqual(network.primaryOnlyMessages.count, before)
         sendRaw(from: s24, ["type": "notification", "data": ["id": "1"]])

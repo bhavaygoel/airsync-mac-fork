@@ -27,11 +27,17 @@ final class PeerHub {
     private let clipboardSink: ClipboardSink
     private let logger: PeerLogger
     private let isLocalAddress: (String) -> Bool
+    private let routeOf: (String) -> ConnectionRoute?
     private let now: () -> Date
+    /// Each session's last handshake, so a peer can become the main device later.
+    private var handshakes: [SessionID: [String: Any]] = [:]
+    private let handshakesLock = NSLock()
     /// Held strongly: the observer is a small adapter that nothing else owns.
     var observer: ConnectedDevicesObserver?
     /// Carries out commands from devices (for example "find my Mac"). Without one they are ignored.
     var commandHandler: DeviceCommandHandler?
+    /// Shows peers' notifications. Without one they are dropped.
+    var peerNotificationSink: PeerNotificationSink?
     /// Writes images from devices to the Mac clipboard. Without one, images are only relayed.
     var imageSink: ClipboardImageSink?
 
@@ -44,6 +50,7 @@ final class PeerHub {
         clipboardSink: ClipboardSink,
         logger: PeerLogger,
         isLocalAddress: @escaping (String) -> Bool,
+        routeOf: @escaping (String) -> ConnectionRoute? = { _ in nil },
         now: @escaping () -> Date = Date.init
     ) {
         self.registry = registry
@@ -54,6 +61,7 @@ final class PeerHub {
         self.clipboardSink = clipboardSink
         self.logger = logger
         self.isLocalAddress = isLocalAddress
+        self.routeOf = routeOf
         self.now = now
     }
 
@@ -83,6 +91,12 @@ final class PeerHub {
             return sender == .primary ? .passToPrimaryHandlers : .handled
         case let commandType where DeviceCommand.types.contains(commandType):
             handleCommand(type: commandType, fields: fields, from: session)
+            return .handled
+        case let notificationType where sender == .peer && PeerMessagePolicy.peerNotificationTypes.contains(notificationType):
+            guard let device = registry.device(for: session),
+                  device.descriptor.capabilities.contains(.notifications),
+                  let sink = peerNotificationSink else { return .dropped }
+            sink.applyPeerNotification(type: notificationType, fields: fields, from: device)
             return .handled
         case "userDisconnected" where sender == .peer:
             // A peer closing its own link must not tear down the primary's state.
@@ -146,6 +160,22 @@ final class PeerHub {
 
     var connectedDevices: [ConnectedDevice] { registry.all }
 
+    /// Makes a connected peer (the Pad, say) the main device: notifications, calls, mirroring and
+    /// the rest now come from it. The old main device stays connected as a clipboard peer.
+    /// Returns `false` when the session isn't a connected peer.
+    @discardableResult
+    func makePrimary(_ session: SessionID) -> Bool {
+        guard registry.device(for: session)?.role == .peer else { return false }
+        handshakesLock.lock()
+        let fields = handshakes[session]
+        handshakesLock.unlock()
+        guard let fields, registry.promote(session) else { return false }
+        logger.log("[peers] \(session) is now the main device")
+        primary.adoptPrimary(session, handshake: fields)
+        notifyObserver()
+        return true
+    }
+
     // MARK: - Handshake
 
     private func handleHandshake(_ fields: [String: Any], from session: SessionID) {
@@ -153,6 +183,10 @@ final class PeerHub {
             logger.log("[peers] Ignored a handshake without a device name from \(session)")
             return
         }
+
+        handshakesLock.lock()
+        handshakes[session] = fields
+        handshakesLock.unlock()
 
         let currentPrimary = primary.primarySession
         let outcome = HandshakeResolver.resolve(
@@ -176,7 +210,7 @@ final class PeerHub {
         case .primary:
             adoptAsPrimary(device, session: session, fields: fields)
         case .peer:
-            let stale = registry.register(ConnectedDevice(session: session, descriptor: device, role: .peer, connectedAt: now()))
+            let stale = registry.register(makeConnectedDevice(device, session: session, role: .peer))
             sendHandshakeReply(to: session)
             closeStaleSessions(stale)
         }
@@ -184,10 +218,20 @@ final class PeerHub {
     }
 
     private func adoptAsPrimary(_ device: DeviceDescriptor, session: SessionID, fields: [String: Any]) {
-        let stale = registry.register(ConnectedDevice(session: session, descriptor: device, role: .primary, connectedAt: now()))
+        let stale = registry.register(makeConnectedDevice(device, session: session, role: .primary))
         primary.adoptPrimary(session, handshake: fields)
         sendHandshakeReply(to: session)
         closeStaleSessions(stale)
+    }
+
+    private func makeConnectedDevice(_ device: DeviceDescriptor, session: SessionID, role: ConnectedDevice.Role) -> ConnectedDevice {
+        ConnectedDevice(
+            session: session,
+            descriptor: device,
+            role: role,
+            connectedAt: now(),
+            route: routeOf(device.targetAddress)
+        )
     }
 
     /// Sessions left behind when a device reconnected before its old socket timed out.
@@ -302,6 +346,9 @@ final class PeerHub {
 
     @discardableResult
     private func removeSession(_ session: SessionID) -> ConnectedDevice? {
+        handshakesLock.lock()
+        handshakes.removeValue(forKey: session)
+        handshakesLock.unlock()
         let removed = registry.remove(session)
         if removed != nil { notifyObserver() }
         return removed

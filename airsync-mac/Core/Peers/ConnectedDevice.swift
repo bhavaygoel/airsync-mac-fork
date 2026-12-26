@@ -20,6 +20,8 @@ struct ConnectedDevice: Equatable, Identifiable {
     let connectedAt: Date
     /// Latest battery reading from the device's `status` messages, if any.
     var battery: BatteryReading? = nil
+    /// How the device reaches the Mac, when its handshake said which address it dialled.
+    var route: ConnectionRoute? = nil
 
     var id: SessionID { session }
 }

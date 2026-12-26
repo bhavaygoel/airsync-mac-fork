@@ -34,8 +34,14 @@ struct ConnectedDevicesSegmentView: View {
             disconnectPeer: { device in
                 server.disconnectPeer(device.session)
             },
+            makeMain: { device in
+                server.makeMainDevice(device.session)
+            },
             ring: { device, on in
                 _ = FindMyMacService.shared.ring(device, on: on)
+            },
+            addDevice: {
+                AddDeviceWindow.shared.show()
             }
         )
     }

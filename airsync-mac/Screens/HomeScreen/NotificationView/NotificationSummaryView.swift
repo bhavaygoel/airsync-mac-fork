@@ -27,7 +27,9 @@ class NotificationSummaryViewModel: ObservableObject {
     private var lastNotificationsHash: String = ""
     
     func generateSummary(notifications: [Notification], androidApps: [String: AndroidApp], isFromToolbar: Bool = false) {
-        let filtered = AppState.shared.includeSilentInAIOption ? notifications : notifications.filter { $0.priority != "silent" }
+        // Fork: codes and private apps are never summarized
+        let visible = notifications.filter { $0.isPrivate != true }
+        let filtered = AppState.shared.includeSilentInAIOption ? visible : visible.filter { $0.priority != "silent" }
         guard !filtered.isEmpty else { return }
         
         if isFromToolbar {

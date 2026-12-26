@@ -41,6 +41,71 @@ final class PeerHubTests: XCTestCase {
         XCTAssertEqual(f.transport.types(to: pad.id), ["macInfo"])
     }
 
+    func testEachDeviceRecordsHowItReachedTheMac() {
+        f.connect(s24)
+        f.handshake(s24, Handshake.android(id: "s24", name: "Galaxy S24", target: "127.0.0.1"))
+        f.connect(pad)
+        f.handshake(pad, Handshake.android(id: "pad7", name: "Xiaomi Pad 7", target: "10.20.30.5"))
+        f.connect(tab)
+        f.handshake(tab, Handshake.android(id: "tab", name: "Tab", target: "192.168.1.30"))
+        let routes = Dictionary(uniqueKeysWithValues: f.hub.connectedDevices.map { ($0.descriptor.name, $0.route) })
+        XCTAssertEqual(routes, ["Galaxy S24": .usb, "Xiaomi Pad 7": .vpn, "Tab": .localNetwork])
+    }
+
+    func testAPeerCanBecomeTheMainDevice() {
+        connectPhoneAndPad()
+        XCTAssertTrue(f.hub.makePrimary(pad.id))
+        XCTAssertEqual(f.primary.primarySession, pad.id)
+        XCTAssertEqual(f.primary.adopted, [s24.id, pad.id], "the Pad runs the single-device handshake now")
+        let roles = Dictionary(uniqueKeysWithValues: f.hub.connectedDevices.map { ($0.descriptor.name, $0.role) })
+        XCTAssertEqual(roles, ["Galaxy S24": .peer, "Xiaomi Pad 7": .primary])
+        XCTAssertTrue(f.transport.closed.isEmpty, "the phone stays connected")
+    }
+
+    func testOnlyAConnectedPeerCanBecomeTheMainDevice() {
+        connectPhoneAndPad()
+        XCTAssertFalse(f.hub.makePrimary(s24.id), "already the main device")
+        XCTAssertFalse(f.hub.makePrimary(tab.id), "never connected")
+        f.hub.sessionClosed(pad.id)
+        XCTAssertFalse(f.hub.makePrimary(pad.id), "gone")
+    }
+
+    func testTheOldMainDeviceIsTreatedAsAPeerAfterTheSwitch() {
+        connectPhoneAndPad()
+        f.hub.makePrimary(pad.id)
+        XCTAssertEqual(f.hub.route(type: "call_event", fields: [:], from: s24.id), .dropped)
+        XCTAssertEqual(f.hub.route(type: "call_event", fields: [:], from: pad.id), .passToPrimaryHandlers)
+    }
+
+    func testAPeersNotificationsGoToTheSinkNamingTheDevice() {
+        let sink = RecordingNotificationSink()
+        f.hub.peerNotificationSink = sink
+        connectPhoneAndPad()
+        XCTAssertEqual(f.hub.route(type: "notification", fields: ["id": "n1"], from: pad.id), .handled)
+        XCTAssertEqual(sink.received.map(\.device), ["Xiaomi Pad 7"])
+        XCTAssertEqual(f.hub.route(type: "notification", fields: ["id": "n2"], from: s24.id), .passToPrimaryHandlers,
+                       "the main device's notifications keep their usual path")
+    }
+
+    func testAPeersMacControlsReachTheHandlers() {
+        connectPhoneAndPad()
+        XCTAssertEqual(f.hub.route(type: "remoteControl", fields: ["action": "vol_up"], from: pad.id), .passToPrimaryHandlers)
+        XCTAssertEqual(f.hub.route(type: "call_event", fields: [:], from: pad.id), .dropped)
+    }
+
+    func testAPeersCallButtonsReachTheHandlers() {
+        connectPhoneAndPad()
+        XCTAssertEqual(f.hub.route(type: "callControlRequest", fields: ["action": "accept"], from: pad.id), .passToPrimaryHandlers)
+        XCTAssertEqual(PeerSharingPolicy.callAction(fields: ["action": "Decline"]), "decline")
+        XCTAssertNil(PeerSharingPolicy.callAction(fields: ["action": "dial 123"]))
+        XCTAssertNil(PeerSharingPolicy.callAction(fields: [:]))
+    }
+
+    func testAPeersNotificationsAreDroppedWithoutASink() {
+        connectPhoneAndPad()
+        XCTAssertEqual(f.hub.route(type: "notification", fields: [:], from: pad.id), .dropped)
+    }
+
     func testPrimaryReconnectingLocallyReplacesItsOldSession() {
         f.connect(s24)
         f.handshake(s24, Handshake.android(id: "s24", name: "Galaxy S24"))
@@ -294,5 +359,12 @@ final class PeerHubTests: XCTestCase {
         f.transport.messages(to: socket.id)
             .filter { $0["type"] as? String == "clipboardUpdate" }
             .compactMap { ($0["data"] as? [String: Any])?["text"] as? String }
+    }
+}
+
+private final class RecordingNotificationSink: PeerNotificationSink {
+    private(set) var received: [(type: String, device: String)] = []
+    func applyPeerNotification(type: String, fields: [String: Any], from device: ConnectedDevice) {
+        received.append((type, device.descriptor.name))
     }
 }

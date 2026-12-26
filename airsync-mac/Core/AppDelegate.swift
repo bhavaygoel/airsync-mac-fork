@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBarManager: MenuBarManager?
 
     func applicationWillTerminate() {
+        RecentPhotosStore.shared.clearFolder()
         AppState.shared.disconnectDevice()
         if AppState.shared.adbConnected {
             ADBConnector.disconnectADB()
@@ -86,7 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func handleServices(_ pboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
         if let urls = pboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL], !urls.isEmpty {
             QuickShareManager.shared.transferURLs = urls
-            QuickShareManager.shared.startDiscovery(autoTargetName: nil)
+            // Fork: go straight to the connected phone, like the other ways of sending
+            QuickShareManager.shared.startDiscovery()
             AppState.shared.showingQuickShareTransfer = true
         }
     }

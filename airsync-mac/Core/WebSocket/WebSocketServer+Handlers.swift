@@ -24,7 +24,11 @@ extension WebSocketServer {
         case .passToPrimaryHandlers:
             break
         }
+        dispatchFromMainDevice(message)
+    }
 
+    /// Messages only the main device may send, over the WebSocket or (fork) Bluetooth.
+    func dispatchFromMainDevice(_ message: Message) {
         switch message.type {
         case .device, .clipboardUpdate, .findMac, .clipboardImage:
             // Handled by PeerHub above.
@@ -33,6 +37,21 @@ extension WebSocketServer {
             handleNotification(message)
         case .callEvent:
             handleCallEvent(message)
+            forwardCallEventToPeers(message)
+        case .callControlRequest:
+            handleCallControlRequest(message)
+        case .recentPhotos:
+            if let fields = message.data.value as? [String: Any] {
+                RecentPhotosStore.shared.receiveList(RecentPhotos.decodeList(fields: fields))
+            }
+        case .focusState:
+            if let fields = message.data.value as? [String: Any], let on = FocusSync.phoneState(fields: fields) {
+                FocusFollower.shared.phoneChanged(on: on)
+            }
+        case .photoData:
+            if let fields = message.data.value as? [String: Any], let result = RecentPhotos.decodePhoto(fields: fields) {
+                RecentPhotosStore.shared.receivePhoto(result)
+            }
         case .callProgress:
             handleCallProgress(message)
         case .notificationActionResponse:
@@ -242,8 +261,19 @@ extension WebSocketServer {
     }
 
     private func handleNotification(_ message: Message) {
-        if let dict = message.data.value as? [String: Any],
-           let nid = dict["id"] as? String,
+        guard let dict = message.data.value as? [String: Any],
+              let notif = makeNotification(from: dict) else { return }
+        DispatchQueue.main.async {
+            // Fork: the same message may already have come from another device
+            guard NotificationDeduplication.shared.admit(notif, source: "main") else { return }
+            AppState.shared.addNotification(notif)
+        }
+    }
+
+    /// Builds a notification from a `notification` message's fields. `id` replaces the device's
+    /// own id (fork: peers' notifications are listed under an id that names the device).
+    func makeNotification(from dict: [String: Any], id: String? = nil, sourceDevice: String? = nil) -> Notification? {
+        if let deviceNid = dict["id"] as? String,
            let title = dict["title"] as? String,
            let body = dict["body"] as? String,
            let app = dict["app"] as? String,
@@ -263,11 +293,11 @@ extension WebSocketServer {
             let progressIndeterminate = dict["progressIndeterminate"] as? Bool
             let ongoing = dict["ongoing"] as? Bool
             
-            let notif = Notification(
+            var notif = Notification(
                 title: title,
                 body: body,
                 app: app,
-                nid: nid,
+                nid: id ?? deviceNid,
                 package: package,
                 priority: priority,
                 actions: actions,
@@ -276,10 +306,26 @@ extension WebSocketServer {
                 progressIndeterminate: progressIndeterminate,
                 ongoing: ongoing
             )
-            DispatchQueue.main.async {
-                AppState.shared.addNotification(notif)
-            }
+            notif.sourceDevice = sourceDevice
+            return notif
         }
+        return nil
+    }
+
+    /// Fork: a tablet that declares callAlerts shows the phone's incoming call too.
+    private func forwardCallEventToPeers(_ message: Message) {
+        guard let fields = message.data.value as? [String: Any],
+              let json = try? JSONSerialization.data(withJSONObject: ["type": PeerSharingPolicy.callEventType, "data": fields]) else { return }
+        for peer in connectedDevices where peer.role == .peer && peer.descriptor.capabilities.contains(.callAlerts) {
+            sendData(json, toSession: peer.session)
+        }
+    }
+
+    /// Fork: Answer, Decline or End pressed on a tablet's call alert.
+    private func handleCallControlRequest(_ message: Message) {
+        guard let fields = message.data.value as? [String: Any],
+              let action = PeerSharingPolicy.callAction(fields: fields) else { return }
+        sendCallAction(eventId: "", action: action)
     }
 
     private func handleCallEvent(_ message: Message) {

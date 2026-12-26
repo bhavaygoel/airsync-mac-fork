@@ -741,6 +741,14 @@ The Mac sends `findDevice` only to devices that list `findDevice` in their hands
 
 ---
 
+### 19b. Hotspot request (fork)
+
+Mac → device: `{"type":"hotspotRequest","data":{"action":"on"|"off"}}`, sent only to a device whose handshake lists the `hotspotTrigger` capability, or over Bluetooth (section 22c). The device posts a notification whose text contains `airsynchotspot` (on) or `airsyncstophotspot` (off); a routine on the phone (Samsung Modes and Routines: "When a notification with this text appears") switches the hotspot. The app never changes the hotspot itself.
+
+### 19c. Call alerts on a tablet (fork)
+
+When the main device sends `call_event`, the Mac copies it unchanged to every clipboard peer whose handshake lists `callAlerts`. The peer may answer with `{"type":"callControlRequest","data":{"action":"accept"|"decline"|"end"}}`; the Mac passes the action to the main device as its usual `callControl`. Audio stays on the phone.
+
 ### 20. Mac Controls from the Main Device (fork)
 
 **Direction:** device → Mac, as `remoteControl` actions (main device only; peers can't send `remoteControl`)
@@ -767,6 +775,8 @@ airsync://192.168.1.20:6996?name=MacBook?plus=false?key=<key>?vpn=10.20.30.5,100
 
 When the same device (same handshake `id`) handshakes again while its old session is still primary, the new session replaces it whatever address it used, because a device keeps one connection: leaving home, the Wi-Fi socket can still look open when the tunnel one arrives. Clients without an `id` keep upstream's rule, where only a local address may replace the primary.
 
+The Mac shows how each device reached it (local Wi-Fi, VPN, USB cable or Bluetooth) from the handshake's `targetIpAddress`: `127.x` or `::1` is USB (`adb reverse`), one of the Mac's own tunnel addresses or 100.64.0.0/10 is VPN, anything else is the local network. A tunnel address counts as remote for the replace rule above even when it is in a private range such as 10.x. Nothing changes on the wire.
+
 ---
 
 ### 22. Bluetooth LE packets (fork)
@@ -777,6 +787,29 @@ The packet format is unchanged: `[index: UInt16 BE][total: UInt16 BE][payload]`.
 - A message is at most 64 KB; longer ones aren't sent.
 - The Mac sends packets as writes without response, paced by CoreBluetooth's flow control, when the characteristic allows it. The phone sends one notification at a time across all characteristics.
 - A receiver starts a message over at index 0 or when `total` changes, so a lost packet costs only that message.
+
+### 22b. Bluetooth LE encryption (fork)
+
+Upstream authenticated with a fixed token (the first 16 bytes of SHA-256 of the pairing key, base64) written in the clear, and sent every message in the clear. Anyone in range could read the clipboard and notifications, and replay the token to pose as the Mac. The fork replaces that with a handshake and per-connection encryption, using the 32-byte pairing key `K` from the QR code. There is no fallback: a side that gets anything else drops it, so both apps must be updated together.
+
+Handshake, on the auth characteristics (Mac writes `a1520102`, phone notifies `a1520103`), each frame split into packets as in section 22 but not encrypted:
+
+1. Mac → phone, hello: `A2 02 || Nm` (`Nm`: 32 random bytes).
+2. Phone → Mac, proof: `B2 || Np || HMAC(Ka, "AirSync BLE v2 phone" || Nm || Np)` (`Np`: 32 random bytes).
+3. Mac → phone, confirm: `A3 || HMAC(Ka, "AirSync BLE v2 mac" || Nm || Np)`.
+4. Phone → Mac, result: `01` (ok) or `00` (failed).
+
+`Ka = HKDF-SHA256(K, salt: none, info: "AirSync BLE v2 auth", 32 bytes)`. Each side checks the other's HMAC in constant time; a recorded proof is useless because the other side's random value differs next time. A new hello always starts over.
+
+Session keys: `HKDF-SHA256(K, salt: Nm || Np, info: "AirSync BLE v2 session", 64 bytes)`; the first 32 bytes encrypt Mac → phone, the last 32 phone → Mac.
+
+Every other message, on every characteristic, is sealed before it is split into packets: `counter (8 bytes BE) || AES-256-GCM ciphertext || tag (16)`, with nonce `00000000 || counter` and associated data `"AirSync BLE v2 m2p <uuid>"` or `"... p2m <uuid>"` (the characteristic's UUID in lower case). Counters start at 0 per direction and connection and must only go up; a receiver drops a frame whose counter isn't higher than the last one it accepted, or that fails to open. Messages are moved neither between directions nor between characteristics. Values that were single raw bytes (battery level, Mac battery, system state) are sealed messages too. The phone only takes writes from the Mac that finished the handshake.
+
+Wi-Fi: both apps now drop any WebSocket message that isn't sealed with `K` (upstream read the raw text when decryption failed or no key was set) and never send one in the clear.
+
+### 22c. WebSocket messages over Bluetooth LE (fork)
+
+Two more characteristics in the system service carry the same JSON messages as the WebSocket, sealed as in section 22b: `a1520109` (Mac writes) and `a152010a` (phone notifies). When there is no WebSocket session, each app sends a message there instead, if it is at most 32 KB and not one of the types that stay on Wi-Fi: the handshake (`device`, `macInfo`), `clipboardImage`, `appIcons`, `browseLs`/`browseData`, `mediaDragStart`, and pointer moves (`remoteControl` `mouse_move`, `mouse_click`, `mouse_scroll`). The receiver hands it to the same handlers as a WebSocket message from the main device. Phone-side notifications too large for this (with an icon) still go as title and text on the older notification characteristic. The older one-characteristic-per-kind layout stays for anything not moved yet and as the Mac's fallback for phones without these characteristics.
 
 ---
 
@@ -1344,3 +1377,19 @@ Timeout:        30 seconds
 **Document Version:** 2.1.3
 **Last Updated:** October 23, 2025
 **Protocol Status:** Stable
+
+## 23. Walk-away lock (fork)
+
+Off by default (Settings › My Mac › Nearby). When on, the Mac reads the Bluetooth signal strength of the authenticated phone every 3 seconds. `WalkAwayDetector` (Core/FeatureLogic, tested) keeps the last 10 seconds of readings and treats the phone as away when their median is below the chosen distance (near −65 dBm, room −75, far −85) or when there has been no reading for 10 seconds. It locks after 20 seconds away, once per walk-away, and only after it has seen the phone near while the Mac was unlocked. It never unlocks the Mac. Readings come only from the authenticated phone, so a stranger's device can't affect it. If Bluetooth drops for another reason (phone Bluetooth off), the Mac locks too; that's the safe side.
+
+## 24. Recent phone photos (fork)
+
+A device that declares `recentPhotos` lists its newest photos; the menu bar shows them as thumbnails (Recent Photos, collapsed until opened). Dragging one out asks the phone for the full photo, which is saved to a private temporary folder (0700) only for that drop and cleared on refresh and quit. Messages: `recentPhotosRequest {limit}`, `recentPhotos {photos:[{id,name,takenAt,thumbnail}]}`, `photoRequest {id}`, `photoData {id,name,mime,image}` or `{id,error}`. The Mac accepts at most 30 thumbnails of 96 KB, photos of 5 MB (the phone shrinks larger ones to JPEG), ids of digits only, names stripped of folders, and only JPEG or PNG data that matches its declared type; photos it didn't ask for are dropped. Wi-Fi only: these are never sent or accepted over Bluetooth. Only the main device's photos are shown.
+
+## 25. Focus sync (fork)
+
+macOS gives apps no public way to read or set Focus without extra entitlements, so:
+
+- Phone → Mac: a device that declares `focusSync` sends `{"type":"focusState","data":{"on":true}}` when its Do Not Disturb changes (Wi-Fi or Bluetooth). With "Follow my phone's Do Not Disturb" on (off by default), the Mac runs the user's shortcut "AirSync Focus On" or "AirSync Focus Off" through `/usr/bin/shortcuts run`. Only those two fixed names are run.
+- Mac → phone: the Shortcuts action "Set Phone Do Not Disturb" sends `{"type":"focusRequest","data":{"action":"on"|"off"}}`. The phone sets Do Not Disturb through its notification listener (Priority only for on, all notifications for off). Automatic Mac → phone needs a Shortcuts automation that runs when a Focus changes, where macOS offers that trigger.
+- Echoes: the Mac ignores the phone's report of a state it asked for in the last 15 seconds; the phone ignores a request for the state it's already in.

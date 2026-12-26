@@ -34,6 +34,15 @@ struct DeviceCapabilities: OptionSet, Hashable {
     static let findDevice = DeviceCapabilities(rawValue: 1 << 5)
     /// Sends and accepts `clipboardImage`.
     static let clipboardImage = DeviceCapabilities(rawValue: 1 << 6)
+    /// Posts a notification with a keyword when the Mac asks, so a phone routine (Samsung Modes
+    /// and Routines) can turn the hotspot on or off (fork).
+    static let hotspotTrigger = DeviceCapabilities(rawValue: 1 << 7)
+    /// Shows the main device's incoming calls with Answer and Decline (a tablet, say) (fork).
+    static let callAlerts = DeviceCapabilities(rawValue: 1 << 8)
+    /// Lists its newest photos and sends one in full when asked (fork).
+    static let recentPhotos = DeviceCapabilities(rawValue: 1 << 9)
+    /// Reports its Do Not Disturb and sets it when the Mac asks (fork).
+    static let focusSync = DeviceCapabilities(rawValue: 1 << 10)
 
     /// Wire names used in the handshake's optional `capabilities` array.
     static let wireNames: [(name: String, capability: DeviceCapabilities)] = [
@@ -44,6 +53,10 @@ struct DeviceCapabilities: OptionSet, Hashable {
         ("media", .media),
         ("findDevice", .findDevice),
         ("clipboardImage", .clipboardImage),
+        ("hotspotTrigger", .hotspotTrigger),
+        ("callAlerts", .callAlerts),
+        ("recentPhotos", .recentPhotos),
+        ("focusSync", .focusSync),
     ]
 
     /// What a stock AirSync Android app supports. Used when a handshake lists no capabilities,

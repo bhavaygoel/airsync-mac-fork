@@ -11,6 +11,7 @@ struct AppNotificationSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     let app: AndroidApp
     @State private var isSilent = false
+    @State private var isPrivate = false
     
     @ObservedObject private var appState = AppState.shared
     @State private var clickActionTab: ClickActionTab = .none
@@ -124,6 +125,15 @@ struct AppNotificationSettingsView: View {
                         .controlSize(.large)
                     }
                     
+                    // Fork: hide this app's text on the Mac until clicked
+                    VStack(alignment: .leading, spacing: 2) {
+                        Toggle("Private", isOn: $isPrivate)
+                            .toggleStyle(.switch)
+                        Text("Show only the app name until you click the notification in AirSync.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
                     // Click Action Section
                     VStack(alignment: .leading, spacing: 12) {
                         Text("On Notification Click")
@@ -193,6 +203,12 @@ struct AppNotificationSettingsView: View {
         .shadow(radius: 20)
         .onAppear {
             isSilent = UserDefaults.standard.appSilentNotifications[app.packageName] ?? false
+            isPrivate = (UserDefaults.standard.stringArray(forKey: NotificationPrivacy.privateAppsKey) ?? []).contains(app.packageName)
+        }
+        .onChange(of: isPrivate) { _, newValue in
+            var apps = Set(UserDefaults.standard.stringArray(forKey: NotificationPrivacy.privateAppsKey) ?? [])
+            if newValue { apps.insert(app.packageName) } else { apps.remove(app.packageName) }
+            UserDefaults.standard.set(apps.sorted(), forKey: NotificationPrivacy.privateAppsKey)
         }
         .onChange(of: isSilent) { _, newValue in
             var dict = UserDefaults.standard.appSilentNotifications

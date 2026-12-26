@@ -42,8 +42,17 @@ enum MacToDeviceCommand {
     /// The Mac stopped ringing after the device asked "find my Mac" (Stop on the Mac, or the time
     /// limit), so the device can stop offering Stop. Apps that don't know it ignore it.
     case findMacStopped
+    /// Ask the phone to post the notification its hotspot routine waits for (fork).
+    case hotspot(on: Bool)
+    /// Ask for the newest photos' thumbnails (fork, RecentPhotos.swift).
+    case recentPhotos(limit: Int)
+    /// Ask for one photo in full, by the id from the list.
+    case photo(id: String)
+    /// Turn the device's Do Not Disturb on or off (fork, FocusSync.swift).
+    case focus(on: Bool)
 
     static let findMacStoppedType = "findMacStopped"
+    static let hotspotType = "hotspotRequest"
 
     var message: Data? {
         switch self {
@@ -57,6 +66,23 @@ enum MacToDeviceCommand {
                 "type": Self.findMacStoppedType,
                 "data": [String: Any](),
             ])
+        case .hotspot(let on):
+            return try? JSONSerialization.data(withJSONObject: [
+                "type": Self.hotspotType,
+                "data": ["action": on ? "on" : "off"],
+            ])
+        case .recentPhotos(let limit):
+            return try? JSONSerialization.data(withJSONObject: [
+                "type": "recentPhotosRequest",
+                "data": ["limit": min(max(limit, 1), RecentPhotos.maxPhotos)],
+            ])
+        case .photo(let id):
+            guard RecentPhotos.isValidID(id) else { return nil }
+            return try? JSONSerialization.data(withJSONObject: ["type": "photoRequest", "data": ["id": id]])
+        case .focus(let on):
+            return try? JSONSerialization.data(withJSONObject: [
+                "type": "focusRequest", "data": ["action": on ? "on" : "off"],
+            ])
         }
     }
 
@@ -66,6 +92,9 @@ enum MacToDeviceCommand {
         case .findDevice: return .findDevice
         // Only the fork's apps send findMac, and they all declare findDevice.
         case .findMacStopped: return .findDevice
+        case .hotspot: return .hotspotTrigger
+        case .recentPhotos, .photo: return .recentPhotos
+        case .focus: return .focusSync
         }
     }
 }
