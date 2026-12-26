@@ -54,7 +54,6 @@ class NowPlayingCLI {
     private var onUpdateHandler: ((NowPlayingInfo?) -> Void)?
     private var isStreamingActive = false
     private var retryCount = 0
-    private let maxRetries = 10
     private var lineBuffer = Data()
 
     func startStreaming(onUpdate: @escaping (NowPlayingInfo?) -> Void) {
@@ -124,16 +123,16 @@ class NowPlayingCLI {
             DispatchQueue.main.async {
                 guard self.isStreamingActive else { return }
 
-                if self.retryCount < self.maxRetries {
-                    self.retryCount += 1
-                    print("[now-playing] media-control stream terminated unexpectedly. Retry \(self.retryCount)/\(self.maxRetries)")
-                    let delay = min(Double(self.retryCount) * 0.5, 3.0)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                        self.launchStreamProcess()
-                    }
-                } else {
-                    print("[now-playing] media-control stream reached max retries (\(self.maxRetries)). Stopping retry attempts until reset.")
+                // Fork: keep retrying, slowly after the quick retries, instead of giving up until
+                // the phone reconnects. Before, the phone showed Nothing Playing for good.
+                self.retryCount += 1
+                let delay = HelperRestartPolicy.delay(forAttempt: self.retryCount)
+                print("[now-playing] media-control stream stopped. Retry \(self.retryCount) in \(delay)s")
+                if self.retryCount == HelperRestartPolicy.quickRetries + 1 {
                     self.onUpdateHandler?(nil)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    self.launchStreamProcess()
                 }
             }
         }
@@ -147,12 +146,10 @@ class NowPlayingCLI {
         } catch {
             print("[now-playing] Failed to launch media-control stream:", error)
             process.terminationHandler = nil
-            if retryCount < maxRetries {
-                retryCount += 1
-                let delay = min(Double(retryCount) * 0.5, 3.0)
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    self?.launchStreamProcess()
-                }
+            retryCount += 1
+            let delay = HelperRestartPolicy.delay(forAttempt: retryCount)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.launchStreamProcess()
             }
         }
     }
@@ -165,6 +162,8 @@ class NowPlayingCLI {
             lineBuffer.removeSubrange(0...newlineIndex)
 
             guard !lineData.isEmpty else { continue }
+            // The helper is working again, so the next stop starts with quick retries.
+            DispatchQueue.main.async { [weak self] in self?.retryCount = 0 }
             parseStreamLine(lineData)
         }
     }
