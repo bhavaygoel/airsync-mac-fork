@@ -6,6 +6,7 @@
 //  sleep the display. Commands run through fixed executables with arguments, never a shell.
 //
 
+import Combine
 import Foundation
 
 final class MacShortcutsService: ObservableObject {
