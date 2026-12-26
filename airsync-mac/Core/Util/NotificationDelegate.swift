@@ -48,6 +48,10 @@ class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
                 QuickShareManager.shared.handleUserConsent(transferID: transferID, accepted: false)
             }
         }
+        // Handle files received over Quick Share
+        else if notificationType == ReceivedFilesNotifier.notificationType {
+            ReceivedFilesNotifier.handle(response)
+        }
         // Handle link open
         else if response.actionIdentifier == "OPEN_LINK" {
             if let urlString = userInfo["url"] as? String, let url = URL(string: urlString) {

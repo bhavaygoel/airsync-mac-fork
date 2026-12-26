@@ -106,7 +106,12 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
             actions: [acceptAction, declineAction],
             intentIdentifiers: []
         )
-        center.setNotificationCategories([incomingCategory])
+        // Add to the existing categories: replacing them all would drop other features' buttons.
+        center.getNotificationCategories { existing in
+            let others = existing.filter { $0.identifier != incomingCategory.identifier }
+            center.setNotificationCategories(others.union([incomingCategory]))
+        }
+        ReceivedFilesNotifier.registerCategories()
     }
     
     // MARK: - Outbound Discovery
@@ -311,6 +316,7 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
         print("[quickshare] Transfer \(id) completed on disk with urls: \(urls)")
         self.transferState = .finished
         self.transferProgress = 1.0
+        ReceivedFilesNotifier.notify(savedFiles: urls, from: activeIncomingTransfers[id]?.device.name)
         
         // Pop up overlay if enabled and exactly one file transferred
         if AppState.shared.popupSharedImages, urls.count == 1, let firstURL = urls.first {
