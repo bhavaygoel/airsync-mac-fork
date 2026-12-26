@@ -767,6 +767,8 @@ airsync://192.168.1.20:6996?name=MacBook?plus=false?key=<key>?vpn=10.20.30.5,100
 
 When the same device (same handshake `id`) handshakes again while its old session is still primary, the new session replaces it whatever address it used, because a device keeps one connection: leaving home, the Wi-Fi socket can still look open when the tunnel one arrives. Clients without an `id` keep upstream's rule, where only a local address may replace the primary.
 
+The Mac shows how each device reached it (local Wi-Fi, VPN, USB cable or Bluetooth) from the handshake's `targetIpAddress`: `127.x` or `::1` is USB (`adb reverse`), one of the Mac's own tunnel addresses or 100.64.0.0/10 is VPN, anything else is the local network. A tunnel address counts as remote for the replace rule above even when it is in a private range such as 10.x. Nothing changes on the wire.
+
 ---
 
 ### 22. Bluetooth LE packets (fork)

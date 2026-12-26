@@ -112,6 +112,7 @@ final class HubFixture {
             clipboardSink: clipboard,
             logger: logger,
             isLocalAddress: { $0.hasPrefix("192.168.") || $0.hasPrefix("10.") },
+            routeOf: { ConnectionRoute.classify(targetAddress: $0, macTunnelAddresses: ["10.20.30.5"]) },
             now: { clock.current }
         )
         hub.observer = observer

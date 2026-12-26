@@ -459,8 +459,16 @@ class AppState: ObservableObject {
     
     var isConnectedOverLocalNetwork: Bool {
         guard let device = device, device.isRegularConnection else { return false }
+        if let route = primaryConnectionRoute { return route != .vpn }
         // Tailscale IPs usually start with 100.
         return !device.ipAddress.hasPrefix("100.")
+    }
+
+    /// Fork: how the main device reaches the Mac (local Wi-Fi, VPN, USB or Bluetooth).
+    var primaryConnectionRoute: ConnectionRoute? {
+        guard let device = device else { return nil }
+        if device.isBLE { return .bluetooth }
+        return WebSocketServer.shared.connectedDevices.first { $0.role == .primary }?.route
     }
 
     // Audio player for ringtone

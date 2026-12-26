@@ -16,7 +16,13 @@ extension WebSocketServer {
             replyProvider: MacInfoHandshakeReplyProvider(server: self),
             clipboardSink: AppStateClipboardSink(),
             logger: ConsolePeerLogger(),
-            isLocalAddress: NetworkAddressClassifier.isLocal
+            isLocalAddress: { [weak self] address in
+                // A tunnel such as WireGuard can use a 10.x address, which looks local; the Mac's
+                // own tunnel addresses tell them apart.
+                guard NetworkAddressClassifier.isLocal(address) else { return false }
+                return self?.connectionRoute(forTargetAddress: address)?.isLocal ?? true
+            },
+            routeOf: { [weak self] address in self?.connectionRoute(forTargetAddress: address) }
         )
         hub.observer = ConnectedDevicesPublisher(server: self)
         hub.commandHandler = FindMyMacService.shared

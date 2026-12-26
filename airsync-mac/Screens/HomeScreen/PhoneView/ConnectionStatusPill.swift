@@ -10,6 +10,7 @@ import SwiftUI
 struct ConnectionStatusPill: View {
     @ObservedObject var appState = AppState.shared
     @ObservedObject var bleManager = BLECentralManager.shared
+    @ObservedObject private var server = WebSocketServer.shared
     @State private var showingPopover = false
     @State private var isHovered = false
     
@@ -20,9 +21,17 @@ struct ConnectionStatusPill: View {
             HStack(spacing: 8) {
                 // Network Connection Icon
                 if let ip = appState.device?.ipAddress, ip != "BLE" {
-                    Image(systemName: appState.isConnectedOverLocalNetwork ? "wifi" : "globe")
-                        .contentTransition(.symbolEffect(.replace))
-                        .help(appState.isConnectedOverLocalNetwork ? "Local WiFi" : "Extended Connection (Tailscale)")
+                    if let route = appState.primaryConnectionRoute {
+                        // Fork: name the actual path, so a VPN on a 10.x address isn't shown as Wi-Fi.
+                        Image(systemName: DevicePresentation.symbolName(for: route))
+                            .contentTransition(.symbolEffect(.replace))
+                            .help(DevicePresentation.routeHelp(for: route))
+                            .accessibilityLabel(DevicePresentation.routeHelp(for: route))
+                    } else {
+                        Image(systemName: appState.isConnectedOverLocalNetwork ? "wifi" : "globe")
+                            .contentTransition(.symbolEffect(.replace))
+                            .help(appState.isConnectedOverLocalNetwork ? "Local WiFi" : "Extended Connection (Tailscale)")
+                    }
                 }
                 
                 if appState.isPlus {
