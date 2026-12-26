@@ -25,7 +25,11 @@ final class ClipboardEchoGuard {
 
     /// Returns `true` and records the clip when it should be processed, `false` for an echo.
     func admit(_ payload: ClipboardPayload, at now: Date) -> Bool {
-        let hash = Self.hash(payload.text)
+        admit(fingerprint: Self.hash(payload.text), at: now)
+    }
+
+    /// Same as `admit(_:at:)` for any clip reduced to a fingerprint (for example an image).
+    func admit(fingerprint hash: Int, at now: Date) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         if hash == lastHash, now.timeIntervalSince(lastSeen) < window, now >= lastSeen {
@@ -39,7 +43,10 @@ final class ClipboardEchoGuard {
     /// Records a clip the Mac sent on purpose (for example to one chosen device), so the same
     /// text coming straight back is treated as an echo. Never rejects.
     func note(_ payload: ClipboardPayload, at now: Date) {
-        let hash = Self.hash(payload.text)
+        note(fingerprint: Self.hash(payload.text), at: now)
+    }
+
+    func note(fingerprint hash: Int, at now: Date) {
         lock.lock()
         lastHash = hash
         lastSeen = now
