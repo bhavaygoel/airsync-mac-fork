@@ -1385,3 +1385,11 @@ Off by default (Settings › My Mac › Nearby). When on, the Mac reads the Blue
 ## 24. Recent phone photos (fork)
 
 A device that declares `recentPhotos` lists its newest photos; the menu bar shows them as thumbnails (Recent Photos, collapsed until opened). Dragging one out asks the phone for the full photo, which is saved to a private temporary folder (0700) only for that drop and cleared on refresh and quit. Messages: `recentPhotosRequest {limit}`, `recentPhotos {photos:[{id,name,takenAt,thumbnail}]}`, `photoRequest {id}`, `photoData {id,name,mime,image}` or `{id,error}`. The Mac accepts at most 30 thumbnails of 96 KB, photos of 5 MB (the phone shrinks larger ones to JPEG), ids of digits only, names stripped of folders, and only JPEG or PNG data that matches its declared type; photos it didn't ask for are dropped. Wi-Fi only: these are never sent or accepted over Bluetooth. Only the main device's photos are shown.
+
+## 25. Focus sync (fork)
+
+macOS gives apps no public way to read or set Focus without extra entitlements, so:
+
+- Phone → Mac: a device that declares `focusSync` sends `{"type":"focusState","data":{"on":true}}` when its Do Not Disturb changes (Wi-Fi or Bluetooth). With "Follow my phone's Do Not Disturb" on (off by default), the Mac runs the user's shortcut "AirSync Focus On" or "AirSync Focus Off" through `/usr/bin/shortcuts run`. Only those two fixed names are run.
+- Mac → phone: the Shortcuts action "Set Phone Do Not Disturb" sends `{"type":"focusRequest","data":{"action":"on"|"off"}}`. The phone sets Do Not Disturb through its notification listener (Priority only for on, all notifications for off). Automatic Mac → phone needs a Shortcuts automation that runs when a Focus changes, where macOS offers that trigger.
+- Echoes: the Mac ignores the phone's report of a state it asked for in the last 15 seconds; the phone ignores a request for the state it's already in.
