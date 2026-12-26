@@ -12,6 +12,7 @@ struct NotificationsSettingsView: View {
     @ObservedObject var appState = AppState.shared
     @AppStorage(CallFeatureSettings.pauseMediaDuringCallsKey) private var pauseMediaDuringCalls = true
     @AppStorage(DeviceAlertSettings.lowBatteryAlertsKey) private var lowBatteryAlerts = true
+    @AppStorage(NotificationPrivacy.modeKey) private var privateMode = NotificationPrivacy.defaultMode.rawValue
 
 
 
@@ -107,6 +108,25 @@ struct NotificationsSettingsView: View {
                     MediaHelperHint()
 
                     SettingsToggleView(name: "Low battery alerts for other devices", icon: "battery.25percent", isOn: $lowBatteryAlerts)
+
+                    // Fork: codes and private apps (marked in each app's settings below)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Label("Codes and private apps", systemImage: "eye.slash")
+                            Spacer()
+                            Picker("", selection: $privateMode) {
+                                Text("Show").tag(NotificationPrivacy.Mode.show.rawValue)
+                                Text("Hide until clicked").tag(NotificationPrivacy.Mode.hideUntilClicked.rawValue)
+                                Text("Don't show").tag(NotificationPrivacy.Mode.dontShow.rawValue)
+                            }
+                            .pickerStyle(MenuPickerStyle())
+                            .frame(minWidth: 150)
+                        }
+                        Text("One-time codes, and apps you mark private in their settings, show only the app name until you click them in AirSync. Don't show also skips the banner.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .padding()
                 .glassBoxIfAvailable(radius: 18)

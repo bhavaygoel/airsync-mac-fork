@@ -27,6 +27,8 @@ struct Notification: Codable, Identifiable, Equatable {
     let progressMax: Int?
     let progressIndeterminate: Bool?
     let ongoing: Bool?
+    /// Fork: a code or an app marked private; the list hides the text until clicked.
+    var isPrivate: Bool? = nil
 
     init(
         title: String,
