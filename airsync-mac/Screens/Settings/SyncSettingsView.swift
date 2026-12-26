@@ -12,6 +12,8 @@ struct SyncSettingsView: View {
     @ObservedObject var appState = AppState.shared
     @AppStorage(VerificationCodeClipboard.settingKey) private var copyVerificationCodes = true
     @AppStorage(USBSyncSettings.enabledKey) private var syncOverUSB = false
+    @AppStorage(ScreenshotSettings.saveKey) private var saveDeviceScreenshots = true
+    @AppStorage(ScreenshotSettings.copyKey) private var copyDeviceScreenshots = true
     @State private var showingPlusPopover = false
     @State private var showRemoteSheet = false
 
@@ -179,6 +181,9 @@ struct SyncSettingsView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+
+                            SettingsToggleView(name: "Save device screenshots to Pictures › AirSync", icon: "camera.viewfinder", isOn: $saveDeviceScreenshots)
+                            SettingsToggleView(name: "Copy device screenshots to the clipboard", icon: "doc.on.clipboard", isOn: $copyDeviceScreenshots)
 
                             SettingsToggleView(name: "Copy verification codes to the Mac", icon: "key.fill", isOn: $copyVerificationCodes)
                             Text("When a phone notification has a one-time code, it is copied to the Mac clipboard only, hidden from clipboard history and cleared after 90 seconds.")

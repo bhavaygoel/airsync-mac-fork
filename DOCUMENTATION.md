@@ -713,7 +713,7 @@ With several devices connected the Mac relays: a clip from any device is written
 {"type": "clipboardImage", "data": {"mime": "image/png", "image": "<base64>"}}
 ```
 
-`mime` is `image/png` or `image/jpeg`, and must match the data's own header. The decoded image is at most 5 MB; the Mac sends PNG screenshots as they are when they fit and otherwise re-encodes as JPEG, lowering quality and then size until it fits. Larger images should go by Quick Share. The Mac relays an image from one device to the other image-capable devices, drops the same image seen within 3 seconds, and never logs image data.
+`mime` is `image/png` or `image/jpeg`, and must match the data's own header. An optional `"origin": "screenshot"` marks a screenshot the device took: the Mac saves it to `~/Pictures/AirSync` and copies it to its clipboard (both can be turned off) and does not relay it to other devices. Without `origin` (or with `clipboard`) the image is a copied image. The decoded image is at most 5 MB; the Mac sends PNG screenshots as they are when they fit and otherwise re-encodes as JPEG, lowering quality and then size until it fits. Larger images should go by Quick Share. The Mac relays an image from one device to the other image-capable devices, drops the same image seen within 3 seconds, and never logs image data.
 
 ---
 

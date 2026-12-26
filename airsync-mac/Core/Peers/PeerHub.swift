@@ -237,6 +237,8 @@ final class PeerHub {
             return
         }
         imageSink?.applyClipboardImage(image, from: device.descriptor)
+        // A screenshot is shared with the Mac only; a copied image goes to the other devices too.
+        guard image.origin == .clipboard else { return }
         let delivered = send(image, to: registry.sessions(with: .clipboardImage, excluding: session))
         logger.log("[peers] Image from \(session) (\(image.logDescription)) relayed to \(delivered) device(s)")
     }
