@@ -227,6 +227,7 @@ class AppState: ObservableObject {
         WebDAVManager.shared.unmount()
 
         ScreenLockMonitor.shared.start()
+        WalkAwayLock.shared.refresh()
     }
 
     @Published var isMediaGridOpen = false

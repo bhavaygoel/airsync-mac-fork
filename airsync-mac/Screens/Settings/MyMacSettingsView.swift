@@ -152,6 +152,9 @@ struct MyMacSettingsView: View {
                             .controlSize(.small)
                             .disabled(!appState.isBLEEnabled)
                     }
+
+                    WalkAwayLockSettingsRow()
+                        .disabled(!appState.isBLEEnabled)
                 }
                 .padding()
                 .glassBoxIfAvailable(radius: 18)
