@@ -1,0 +1,62 @@
+name: Try build
+
+# Throwaway branch only: builds the app with every PR combined. The upstream licence forbids
+# publishing modified builds, so the app is uploaded encrypted to a one-off key held outside
+# GitHub (scripts/ci/try-build-recipient.pem) and the artifact expires after a day.
+on:
+  push:
+    branches: [try/all-features]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Select the newest Xcode
+        run: scripts/ci/select-xcode.sh
+
+      - name: Build (Self Compiled, ad-hoc signed)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project AirSync.xcodeproj \
+            -scheme "AirSync Self Compiled" \
+            -configuration "Self Compiled" \
+            -destination "generic/platform=macOS" \
+            -derivedDataPath build \
+            -clonedSourcePackagesDirPath .spm \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            DEVELOPMENT_TEAM= \
+            build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -200; tail -n 80 build.log; exit 1; }
+          grep -E "\*\* BUILD" build.log
+
+      - name: Encrypt the app
+        run: |
+          set -euo pipefail
+          OPENSSL="$(brew --prefix openssl@3 2>/dev/null)/bin/openssl"
+          [ -x "$OPENSSL" ] || OPENSSL=openssl
+          ditto -c -k --keepParent "build/Build/Products/Self Compiled/AirSync.app" AirSync.zip
+          "$OPENSSL" rand -hex 32 > key.txt
+          "$OPENSSL" enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in AirSync.zip -out AirSync.zip.enc -pass file:key.txt
+          "$OPENSSL" pkeyutl -encrypt -pubin -inkey scripts/ci/try-build-recipient.pem \
+            -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in key.txt -out key.enc
+          rm -f key.txt AirSync.zip
+          mkdir out && mv AirSync.zip.enc key.enc out/
+
+      - name: Upload (encrypted, kept one day)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: airsync-fork-try-encrypted
+          path: out/
+          retention-days: 1
+          if-no-files-found: error
