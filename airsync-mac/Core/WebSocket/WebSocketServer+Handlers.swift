@@ -37,6 +37,9 @@ extension WebSocketServer {
             handleNotification(message)
         case .callEvent:
             handleCallEvent(message)
+            forwardCallEventToPeers(message)
+        case .callControlRequest:
+            handleCallControlRequest(message)
         case .callProgress:
             handleCallProgress(message)
         case .notificationActionResponse:
@@ -295,6 +298,22 @@ extension WebSocketServer {
             return notif
         }
         return nil
+    }
+
+    /// Fork: a tablet that declares callAlerts shows the phone's incoming call too.
+    private func forwardCallEventToPeers(_ message: Message) {
+        guard let fields = message.data.value as? [String: Any],
+              let json = try? JSONSerialization.data(withJSONObject: ["type": PeerSharingPolicy.callEventType, "data": fields]) else { return }
+        for peer in connectedDevices where peer.role == .peer && peer.descriptor.capabilities.contains(.callAlerts) {
+            sendData(json, toSession: peer.session)
+        }
+    }
+
+    /// Fork: Answer, Decline or End pressed on a tablet's call alert.
+    private func handleCallControlRequest(_ message: Message) {
+        guard let fields = message.data.value as? [String: Any],
+              let action = PeerSharingPolicy.callAction(fields: fields) else { return }
+        sendCallAction(eventId: "", action: action)
     }
 
     private func handleCallEvent(_ message: Message) {

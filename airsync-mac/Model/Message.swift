@@ -44,6 +44,8 @@ enum MessageType: String, Codable {
     case findMac
     // fork: an image on a device's clipboard (handled by PeerHub)
     case clipboardImage
+    // fork: the Pad's Answer/Decline on a call alert, forwarded to the phone as callControl
+    case callControlRequest
 }
 
 struct Message: Codable {

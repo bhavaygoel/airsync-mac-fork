@@ -93,6 +93,14 @@ final class PeerHubTests: XCTestCase {
         XCTAssertEqual(f.hub.route(type: "call_event", fields: [:], from: pad.id), .dropped)
     }
 
+    func testAPeersCallButtonsReachTheHandlers() {
+        connectPhoneAndPad()
+        XCTAssertEqual(f.hub.route(type: "callControlRequest", fields: ["action": "accept"], from: pad.id), .passToPrimaryHandlers)
+        XCTAssertEqual(PeerSharingPolicy.callAction(fields: ["action": "Decline"]), "decline")
+        XCTAssertNil(PeerSharingPolicy.callAction(fields: ["action": "dial 123"]))
+        XCTAssertNil(PeerSharingPolicy.callAction(fields: [:]))
+    }
+
     func testAPeersNotificationsAreDroppedWithoutASink() {
         connectPhoneAndPad()
         XCTAssertEqual(f.hub.route(type: "notification", fields: [:], from: pad.id), .dropped)
