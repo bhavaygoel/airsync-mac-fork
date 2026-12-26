@@ -19,6 +19,7 @@ extension WebSocketServer {
             isLocalAddress: { [weak self] address in self?.ipIsPrivatePreferred(address) ?? false }
         )
         hub.observer = ConnectedDevicesPublisher(server: self)
+        hub.commandHandler = FindMyMacService.shared
         return hub
     }
 

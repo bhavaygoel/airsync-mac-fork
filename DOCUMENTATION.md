@@ -299,7 +299,7 @@ Optional fields a client may add to `data` (stock Android clients send neither):
 | --- | --- | --- | --- |
 | `id` | string | Stable device id. Needed to be told apart from other devices. | treated as the primary device |
 | `platform` | string | `android`, `windows`, `linux`, … | `android` |
-| `capabilities` | string[] | Any of `clipboardText`, `notifications`, `mirroring`, `calls`, `media`. A device without `clipboardText` gets no clips and its clips are ignored. | all of them |
+| `capabilities` | string[] | Any of `clipboardText`, `notifications`, `mirroring`, `calls`, `media`, `findDevice`. A device without `clipboardText` gets no clips and its clips are ignored. | all of them except `findDevice` |
 
 ---
 
@@ -702,6 +702,23 @@ With several devices connected the Mac relays: a clip from any device is written
   "data": {}
 }
 ```
+
+---
+
+### 19. Find Device and Find Mac (fork)
+
+**Direction:** Mac → device (`findDevice`), device → Mac (`findMac`)
+
+**Purpose:** Ring a lost device, or the Mac, at full volume.
+
+```json
+{"type": "findDevice", "data": {"action": "start"}}
+{"type": "findDevice", "data": {"action": "stop"}}
+{"type": "findMac", "data": {"action": "start"}}
+{"type": "findMac", "data": {"action": "stop"}}
+```
+
+The Mac sends `findDevice` only to devices that list `findDevice` in their handshake `capabilities`; such a device should ring even when silent and stop on `stop` or when the user dismisses it. On `findMac` with `start` the Mac unmutes, raises its volume to at least 75%, loops an alert sound and shows a Stop window; it stops on `stop`, on Stop, or after 60 seconds, and then restores the previous volume and mute state. Any connected device (primary or peer) may send `findMac`.
 
 ---
 

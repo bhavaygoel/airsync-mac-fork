@@ -14,7 +14,8 @@ enum PeerMessagePolicy {
     static let handshakeType = "device"
     static let statusType = "status"
     /// A peer's `status` is read for its battery only; the rest of it is ignored.
-    static let peerTypes: Set<String> = [handshakeType, ClipboardMessageCodec.messageType, "userDisconnected", statusType]
+    static let peerTypes: Set<String> = Set([handshakeType, ClipboardMessageCodec.messageType, "userDisconnected", statusType])
+        .union(DeviceCommand.types)
 
     enum SenderKind: Equatable {
         case primary

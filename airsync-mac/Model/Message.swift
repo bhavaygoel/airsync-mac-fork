@@ -40,6 +40,8 @@ enum MessageType: String, Codable {
     // file browser
     case browseLs
     case browseData
+    // fork: a device asks the Mac to ring (handled by PeerHub)
+    case findMac
 }
 
 struct Message: Codable {

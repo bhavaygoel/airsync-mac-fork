@@ -30,6 +30,8 @@ struct DeviceCapabilities: OptionSet, Hashable {
     static let mirroring = DeviceCapabilities(rawValue: 1 << 2)
     static let calls = DeviceCapabilities(rawValue: 1 << 3)
     static let media = DeviceCapabilities(rawValue: 1 << 4)
+    /// Can ring loudly, even on silent, when the Mac sends `findDevice`.
+    static let findDevice = DeviceCapabilities(rawValue: 1 << 5)
 
     /// Wire names used in the handshake's optional `capabilities` array.
     static let wireNames: [(name: String, capability: DeviceCapabilities)] = [
@@ -38,10 +40,12 @@ struct DeviceCapabilities: OptionSet, Hashable {
         ("mirroring", .mirroring),
         ("calls", .calls),
         ("media", .media),
+        ("findDevice", .findDevice),
     ]
 
     /// What a stock AirSync Android app supports. Used when a handshake lists no capabilities,
-    /// which is every Android app released so far.
+    /// which is every Android app released so far. Capabilities added by this fork (such as
+    /// `findDevice`) are only assumed when a client lists them.
     static let stockAndroid: DeviceCapabilities = [.clipboardText, .notifications, .mirroring, .calls, .media]
 
     init(rawValue: Int) {
