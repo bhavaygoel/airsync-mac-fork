@@ -780,6 +780,25 @@ The packet format is unchanged: `[index: UInt16 BE][total: UInt16 BE][payload]`.
 - The Mac sends packets as writes without response, paced by CoreBluetooth's flow control, when the characteristic allows it. The phone sends one notification at a time across all characteristics.
 - A receiver starts a message over at index 0 or when `total` changes, so a lost packet costs only that message.
 
+### 22b. Bluetooth LE encryption (fork)
+
+Upstream authenticated with a fixed token (the first 16 bytes of SHA-256 of the pairing key, base64) written in the clear, and sent every message in the clear. Anyone in range could read the clipboard and notifications, and replay the token to pose as the Mac. The fork replaces that with a handshake and per-connection encryption, using the 32-byte pairing key `K` from the QR code. There is no fallback: a side that gets anything else drops it, so both apps must be updated together.
+
+Handshake, on the auth characteristics (Mac writes `a1520102`, phone notifies `a1520103`), each frame split into packets as in section 22 but not encrypted:
+
+1. Mac → phone, hello: `A2 02 || Nm` (`Nm`: 32 random bytes).
+2. Phone → Mac, proof: `B2 || Np || HMAC(Ka, "AirSync BLE v2 phone" || Nm || Np)` (`Np`: 32 random bytes).
+3. Mac → phone, confirm: `A3 || HMAC(Ka, "AirSync BLE v2 mac" || Nm || Np)`.
+4. Phone → Mac, result: `01` (ok) or `00` (failed).
+
+`Ka = HKDF-SHA256(K, salt: none, info: "AirSync BLE v2 auth", 32 bytes)`. Each side checks the other's HMAC in constant time; a recorded proof is useless because the other side's random value differs next time. A new hello always starts over.
+
+Session keys: `HKDF-SHA256(K, salt: Nm || Np, info: "AirSync BLE v2 session", 64 bytes)`; the first 32 bytes encrypt Mac → phone, the last 32 phone → Mac.
+
+Every other message, on every characteristic, is sealed before it is split into packets: `counter (8 bytes BE) || AES-256-GCM ciphertext || tag (16)`, with nonce `00000000 || counter` and associated data `"AirSync BLE v2 m2p <uuid>"` or `"... p2m <uuid>"` (the characteristic's UUID in lower case). Counters start at 0 per direction and connection and must only go up; a receiver drops a frame whose counter isn't higher than the last one it accepted, or that fails to open. Messages are moved neither between directions nor between characteristics. Values that were single raw bytes (battery level, Mac battery, system state) are sealed messages too. The phone only takes writes from the Mac that finished the handshake.
+
+Wi-Fi: both apps now drop any WebSocket message that isn't sealed with `K` (upstream read the raw text when decryption failed or no key was set) and never send one in the clear.
+
 ---
 
 ## File Transfer Protocol

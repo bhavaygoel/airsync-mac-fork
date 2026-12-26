@@ -219,14 +219,10 @@ class WebSocketServer: ObservableObject {
         server["/socket"] = websocket(
             text: { [weak self] session, text in
                 guard let self = self else { return }
-                let decryptedData: Data?
-                if let key = self.symmetricKey {
-                    decryptedData = decryptMessageToData(text, using: key)
-                } else {
-                    decryptedData = text.data(using: .utf8)
-                }
-
-                guard let data = decryptedData, !data.isEmpty else { return }
+                // Fork: only messages sealed with the pairing key are read; without a key nothing
+                // is (upstream read the raw text then).
+                guard let key = self.symmetricKey,
+                      let data = decryptMessageToData(text, using: key), !data.isEmpty else { return }
 
                 self.lock.lock()
                 self.lastActivity[ObjectIdentifier(session)] = Date()

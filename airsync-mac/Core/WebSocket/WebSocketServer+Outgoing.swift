@@ -16,7 +16,8 @@ extension WebSocketServer {
         lock.lock()
         defer { lock.unlock() }
         guard primarySessionID != nil else { return }
-        activeSessions.forEach { $0.writeText(message) }
+        // Fork: sealed like every other message (upstream wrote the raw text).
+        activeSessions.forEach { writeEncrypted(Data(message.utf8), to: $0) }
     }
 
     @discardableResult
@@ -58,11 +59,12 @@ extension WebSocketServer {
 
     /// Callers hold `lock`.
     private func writeEncrypted(_ data: Data, to session: WebSocketSession) {
-        if let key = symmetricKey, let encrypted = encryptData(data, using: key) {
-            session.writeText(encrypted)
-        } else if let message = String(data: data, encoding: .utf8) {
-            session.writeText(message)
+        // Fork: never in the clear. Without a key (or if sealing fails) nothing is written.
+        guard let key = symmetricKey, let encrypted = encryptData(data, using: key) else {
+            print("[websocket] Not sent: no key to encrypt with")
+            return
         }
+        session.writeText(encrypted)
     }
 
     private func sendMessage(type: String, data: [String: Any]) {
