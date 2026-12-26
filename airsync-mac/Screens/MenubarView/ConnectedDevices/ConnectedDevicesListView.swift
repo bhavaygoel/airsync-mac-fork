@@ -49,6 +49,10 @@ struct ConnectedDeviceRow: View {
 
             Spacer(minLength: 8)
 
+            if let battery = device.battery {
+                BatteryBadge(reading: battery)
+            }
+
             if device.role == .peer {
                 Button(action: onDisconnect) {
                     Image(systemName: "xmark.circle.fill")
@@ -63,6 +67,22 @@ struct ConnectedDeviceRow: View {
     }
 }
 
+struct BatteryBadge: View {
+    let reading: BatteryReading
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: DevicePresentation.batterySymbolName(for: reading))
+                .foregroundStyle(DevicePresentation.isLow(reading) ? Color.red : Color.secondary)
+            Text("\(reading.level)%")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Battery \(reading.level) percent\(reading.isCharging ? ", charging" : "")")
+    }
+}
+
 /// Text and icons for devices, kept apart from the views so they stay consistent.
 enum DevicePresentation {
     static func symbolName(for platform: DevicePlatform) -> String {
@@ -71,6 +91,21 @@ enum DevicePresentation {
         case .windows, .linux: return "desktopcomputer"
         default: return "display"
         }
+    }
+
+    static func batterySymbolName(for reading: BatteryReading) -> String {
+        if reading.isCharging { return "battery.100percent.bolt" }
+        switch reading.level {
+        case ..<13: return "battery.0percent"
+        case ..<38: return "battery.25percent"
+        case ..<63: return "battery.50percent"
+        case ..<88: return "battery.75percent"
+        default: return "battery.100percent"
+        }
+    }
+
+    static func isLow(_ reading: BatteryReading) -> Bool {
+        !reading.isCharging && reading.level <= 20
     }
 
     static func roleDescription(for role: ConnectedDevice.Role) -> String {
@@ -96,13 +131,15 @@ enum ConnectedDevicesPreviewData {
             session: SessionID(sessions[0]),
             descriptor: DeviceDescriptor(handshake: ["id": "s24", "name": "Galaxy S24"])!,
             role: .primary,
-            connectedAt: Date()
+            connectedAt: Date(),
+            battery: BatteryReading(level: 76, isCharging: true)
         ),
         ConnectedDevice(
             session: SessionID(sessions[1]),
             descriptor: DeviceDescriptor(handshake: ["id": "pad7", "name": "Xiaomi Pad 7"])!,
             role: .peer,
-            connectedAt: Date()
+            connectedAt: Date(),
+            battery: BatteryReading(level: 18, isCharging: false)
         ),
     ]
 }

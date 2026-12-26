@@ -25,6 +25,7 @@ extension WebSocketServer {
     /// Called by `ConnectedDevicesPublisher` on the main queue.
     func publishConnectedDevices(_ devices: [ConnectedDevice]) {
         connectedDevices = devices
+        LowBatteryAlertService.shared.devicesChanged(devices)
     }
 
     /// Asks a clipboard peer to disconnect (from the device list in the menu bar).

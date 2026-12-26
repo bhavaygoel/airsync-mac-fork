@@ -34,6 +34,16 @@ final class DeviceRegistry {
         return stale
     }
 
+    /// Stores a battery reading. Returns `false` when the session is unknown or nothing changed.
+    @discardableResult
+    func updateBattery(_ reading: BatteryReading, for session: SessionID) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard devices[session] != nil, devices[session]?.battery != reading else { return false }
+        devices[session]?.battery = reading
+        return true
+    }
+
     @discardableResult
     func remove(_ session: SessionID) -> ConnectedDevice? {
         lock.lock()
