@@ -57,6 +57,10 @@ final class FindMyMacAlarm {
 
     var isRinging: Bool { saved != nil }
 
+    /// Called once each time a ring ends, however it ended (Stop, the device, or the time limit),
+    /// so the window can close and the device can be told.
+    var onStopped: (() -> Void)?
+
     func start() {
         generation += 1
         let current = generation
@@ -81,5 +85,6 @@ final class FindMyMacAlarm {
         volumeControl.setVolume(saved.volume)
         if saved.wasMuted { volumeControl.setMuted(true) }
         self.saved = nil
+        onStopped?()
     }
 }

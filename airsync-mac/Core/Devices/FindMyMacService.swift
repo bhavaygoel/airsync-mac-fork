@@ -54,8 +54,14 @@ final class MacSystemVolume: SystemVolumeControlling {
 final class FindMyMacService: NSObject, DeviceCommandHandler {
     static let shared = FindMyMacService()
 
-    private lazy var alarm = FindMyMacAlarm(sound: SystemAlarmSound(), volumeControl: MacSystemVolume())
+    private lazy var alarm: FindMyMacAlarm = {
+        let alarm = FindMyMacAlarm(sound: SystemAlarmSound(), volumeControl: MacSystemVolume())
+        alarm.onStopped = { [weak self] in self?.alarmDidStop() }
+        return alarm
+    }()
     private var panel: NSPanel?
+    /// Devices that asked for the current ring; each is told when it ends.
+    private var requesters: Set<SessionID> = []
 
     // MARK: Device -> Mac
 
@@ -63,6 +69,7 @@ final class FindMyMacService: NSObject, DeviceCommandHandler {
         DispatchQueue.main.async {
             switch command {
             case .findMac(ring: true):
+                self.requesters.insert(device.session)
                 self.startRinging(requestedBy: device.descriptor.name)
             case .findMac(ring: false):
                 self.stopRinging()
@@ -77,6 +84,21 @@ final class FindMyMacService: NSObject, DeviceCommandHandler {
 
     @objc private func stopRinging() {
         alarm.stop()
+        closePanel()
+    }
+
+    /// The ring ended (Stop on the Mac, the device, or the 60-second limit): close the window
+    /// and tell the devices that asked, so their Stop button turns back into Find my Mac.
+    private func alarmDidStop() {
+        closePanel()
+        let hub = WebSocketServer.shared.peerHub
+        for session in requesters {
+            hub.send(.findMacStopped, to: session)
+        }
+        requesters.removeAll()
+    }
+
+    private func closePanel() {
         panel?.orderOut(nil)
         panel = nil
     }
