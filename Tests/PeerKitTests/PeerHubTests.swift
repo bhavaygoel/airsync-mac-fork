@@ -73,8 +73,23 @@ final class PeerHubTests: XCTestCase {
     func testTheOldMainDeviceIsTreatedAsAPeerAfterTheSwitch() {
         connectPhoneAndPad()
         f.hub.makePrimary(pad.id)
-        XCTAssertEqual(f.hub.route(type: "notification", fields: [:], from: s24.id), .dropped)
-        XCTAssertEqual(f.hub.route(type: "notification", fields: [:], from: pad.id), .passToPrimaryHandlers)
+        XCTAssertEqual(f.hub.route(type: "call_event", fields: [:], from: s24.id), .dropped)
+        XCTAssertEqual(f.hub.route(type: "call_event", fields: [:], from: pad.id), .passToPrimaryHandlers)
+    }
+
+    func testAPeersNotificationsGoToTheSinkNamingTheDevice() {
+        let sink = RecordingNotificationSink()
+        f.hub.peerNotificationSink = sink
+        connectPhoneAndPad()
+        XCTAssertEqual(f.hub.route(type: "notification", fields: ["id": "n1"], from: pad.id), .handled)
+        XCTAssertEqual(sink.received.map(\.device), ["Xiaomi Pad 7"])
+        XCTAssertEqual(f.hub.route(type: "notification", fields: ["id": "n2"], from: s24.id), .passToPrimaryHandlers,
+                       "the main device's notifications keep their usual path")
+    }
+
+    func testAPeersNotificationsAreDroppedWithoutASink() {
+        connectPhoneAndPad()
+        XCTAssertEqual(f.hub.route(type: "notification", fields: [:], from: pad.id), .dropped)
     }
 
     func testPrimaryReconnectingLocallyReplacesItsOldSession() {
@@ -330,5 +345,12 @@ final class PeerHubTests: XCTestCase {
         f.transport.messages(to: socket.id)
             .filter { $0["type"] as? String == "clipboardUpdate" }
             .compactMap { ($0["data"] as? [String: Any])?["text"] as? String }
+    }
+}
+
+private final class RecordingNotificationSink: PeerNotificationSink {
+    private(set) var received: [(type: String, device: String)] = []
+    func applyPeerNotification(type: String, fields: [String: Any], from device: ConnectedDevice) {
+        received.append((type, device.descriptor.name))
     }
 }

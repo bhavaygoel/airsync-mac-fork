@@ -201,12 +201,15 @@ extension WebSocketServer {
     }
 
     func dismissNotification(id: String) {
+        // Fork: a peer's notification goes back to the device it came from
+        if sendToNotificationSource(id: id, type: "dismissNotification", data: [:]) { return }
         sendMessage(type: "dismissNotification", data: ["id": id])
     }
 
     func sendNotificationAction(id: String, name: String, text: String? = nil) {
         var data: [String: Any] = ["id": id, "name": name]
         if let t = text, !t.isEmpty { data["text"] = t }
+        if sendToNotificationSource(id: id, type: "notificationAction", data: data) { return }
         sendMessage(type: "notificationAction", data: data)
     }
 

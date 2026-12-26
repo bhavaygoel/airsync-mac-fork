@@ -48,7 +48,7 @@ final class ClipboardTests: XCTestCase {
         XCTAssertTrue(PeerMessagePolicy.accepts("notification", from: .primary))
         XCTAssertTrue(PeerMessagePolicy.accepts("clipboardUpdate", from: .peer))
         XCTAssertTrue(PeerMessagePolicy.accepts("userDisconnected", from: .peer))
-        XCTAssertFalse(PeerMessagePolicy.accepts("notification", from: .peer))
+        XCTAssertTrue(PeerMessagePolicy.accepts("notification", from: .peer), "peers share notifications (fork)")
         XCTAssertTrue(PeerMessagePolicy.accepts("status", from: .peer))
         XCTAssertFalse(PeerMessagePolicy.accepts("call_event", from: .peer))
         XCTAssertTrue(PeerMessagePolicy.accepts("device", from: .unidentified))

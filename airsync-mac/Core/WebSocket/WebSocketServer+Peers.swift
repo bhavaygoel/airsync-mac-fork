@@ -27,6 +27,7 @@ extension WebSocketServer {
         hub.observer = ConnectedDevicesPublisher(server: self)
         hub.commandHandler = FindMyMacService.shared
         hub.imageSink = AppStateClipboardImageSink()
+        hub.peerNotificationSink = PeerNotificationPresenter(server: self)
         return hub
     }
 

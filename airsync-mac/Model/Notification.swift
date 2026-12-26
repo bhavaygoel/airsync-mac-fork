@@ -29,6 +29,8 @@ struct Notification: Codable, Identifiable, Equatable {
     let ongoing: Bool?
     /// Fork: a code or an app marked private; the list hides the text until clicked.
     var isPrivate: Bool? = nil
+    /// Fork: the device it came from when that isn't the main device (the Pad, say).
+    var sourceDevice: String? = nil
 
     init(
         title: String,

@@ -36,6 +36,8 @@ final class PeerHub {
     var observer: ConnectedDevicesObserver?
     /// Carries out commands from devices (for example "find my Mac"). Without one they are ignored.
     var commandHandler: DeviceCommandHandler?
+    /// Shows peers' notifications. Without one they are dropped.
+    var peerNotificationSink: PeerNotificationSink?
     /// Writes images from devices to the Mac clipboard. Without one, images are only relayed.
     var imageSink: ClipboardImageSink?
 
@@ -89,6 +91,12 @@ final class PeerHub {
             return sender == .primary ? .passToPrimaryHandlers : .handled
         case let commandType where DeviceCommand.types.contains(commandType):
             handleCommand(type: commandType, fields: fields, from: session)
+            return .handled
+        case let notificationType where sender == .peer && PeerMessagePolicy.peerNotificationTypes.contains(notificationType):
+            guard let device = registry.device(for: session),
+                  device.descriptor.capabilities.contains(.notifications),
+                  let sink = peerNotificationSink else { return .dropped }
+            sink.applyPeerNotification(type: notificationType, fields: fields, from: device)
             return .handled
         case "userDisconnected" where sender == .peer:
             // A peer closing its own link must not tear down the primary's state.
