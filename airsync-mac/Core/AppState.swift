@@ -1081,6 +1081,8 @@ class AppState: ObservableObject {
             return
         }
 
+        CallAudioPauseService.shared.handle(callEvent)
+
         // Check if this event already exists (update) or is new (insert)
         if let existingIndex = self.callEvents.firstIndex(where: { $0.eventId == callEvent.eventId }) {
             // Update existing call event
@@ -1246,6 +1248,7 @@ class AppState: ObservableObject {
 
     func disconnectDevice(manual: Bool = false) {
         DispatchQueue.main.async {
+            CallAudioPauseService.shared.phoneDisconnected()
             if manual {
                 UserDefaults.standard.isManuallyDisconnected = true
                 WebSocketServer.shared.sendDisconnectRequest()
