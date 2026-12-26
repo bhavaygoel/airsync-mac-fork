@@ -57,5 +57,18 @@ final class DeviceCommandTests: XCTestCase {
 
     func testStockAndroidDoesNotClaimForkCapabilities() {
         XCTAssertFalse(DeviceCapabilities.stockAndroid.contains(.findDevice))
+        XCTAssertFalse(DeviceCapabilities.stockAndroid.contains(.hotspotTrigger))
+    }
+
+    func testHotspotRequestNeedsTheCapability() {
+        XCTAssertFalse(f.hub.send(.hotspot(on: true), to: pad.id), "the Pad doesn't declare hotspotTrigger")
+        let phone = FakeSocket("phone")
+        var fields = Handshake.android(id: "phone", name: "Phone")
+        fields["capabilities"] = ["clipboardText", "hotspotTrigger"]
+        f.handshake(phone, fields)
+        XCTAssertTrue(f.hub.send(.hotspot(on: false), to: phone.id))
+        let last = f.transport.messages(to: phone.id).last
+        XCTAssertEqual(last?["type"] as? String, "hotspotRequest")
+        XCTAssertEqual((last?["data"] as? [String: Any])?["action"] as? String, "off")
     }
 }
