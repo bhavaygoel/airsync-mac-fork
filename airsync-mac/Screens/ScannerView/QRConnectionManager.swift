@@ -46,7 +46,8 @@ class QRConnectionManager: ObservableObject {
             ip: validIP,
             port: UInt16(AppState.shared.myDevice?.port ?? Int(Defaults.serverPort)),
             name: AppState.shared.myDevice?.name,
-            key: WebSocketServer.shared.getSymmetricKeyBase64() ?? ""
+            key: WebSocketServer.shared.getSymmetricKeyBase64() ?? "",
+            vpnAddresses: WebSocketServer.shared.currentVPNAddresses()
         ) ?? "That doesn't look right, QR Generation failed"
 
         Task {

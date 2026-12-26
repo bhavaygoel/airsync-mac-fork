@@ -191,13 +191,16 @@ struct ScannerView: View {
     }
 }
 
-func generateQRText(ip: String?, port: UInt16?, name: String?, key: String) -> String? {
+func generateQRText(ip: String?, port: UInt16?, name: String?, key: String, vpnAddresses: [String] = []) -> String? {
     guard let ip = ip, let port = port else {
         return nil
     }
 
     let encodedName = name?.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "My Mac"
-    return "airsync://\(ip):\(port)?name=\(encodedName)?plus=\(AppState.shared.isPlus)?key=\(key)"
+    let text = "airsync://\(ip):\(port)?name=\(encodedName)?plus=\(AppState.shared.isPlus)?key=\(key)"
+    // Fork: VPN addresses go last, as one more "?"-separated parameter; upstream's app ignores it.
+    guard let vpn = VPNAddresses.qrParameter(vpnAddresses) else { return text }
+    return text + "?" + vpn
 }
 
 #Preview {
