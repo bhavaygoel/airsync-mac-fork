@@ -52,6 +52,17 @@ class NowPlayingCLI {
     private var streamProcess: Process?
     private var streamPipe: Pipe?
     private var onUpdateHandler: ((NowPlayingInfo?) -> Void)?
+    /// Fork: whether media-control is installed. Looked up again each time while it's missing,
+    /// so installing it takes effect without restarting the app.
+    var isHelperInstalled: Bool { resolveBinaryPath() != nil }
+
+    /// Fork: after the user installs media-control, starts the stream if one was wanted.
+    func recheckHelper() {
+        guard isHelperInstalled, isStreamingActive, streamProcess == nil else { return }
+        retryCount = 0
+        launchStreamProcess()
+    }
+
     private var isStreamingActive = false
     private var retryCount = 0
     private var lineBuffer = Data()
@@ -94,6 +105,12 @@ class NowPlayingCLI {
             print("[now-playing] media-control binary not found. Cannot stream updates.")
             DispatchQueue.main.async { [weak self] in
                 self?.onUpdateHandler?(nil)
+            }
+            // Fork: look again later, so installing it from Homebrew works without a restart
+            let delay = HelperRestartPolicy.delay(forAttempt: HelperRestartPolicy.quickRetries + 1)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, self.streamProcess == nil else { return }
+                self.launchStreamProcess()
             }
             return
         }

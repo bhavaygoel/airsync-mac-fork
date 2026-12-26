@@ -198,6 +198,7 @@ struct SyncSettingsView: View {
                         headerSection(title: "Media Player", icon: "play.circle")
                         VStack {
                             SettingsToggleView(name: "Send now playing status", icon: "play.circle", isOn: $appState.sendNowPlayingStatus)
+                            MediaHelperHint()
 
                             HStack {
                                 Label("Show in control center", systemImage: "slider.horizontal.below.rectangle")
