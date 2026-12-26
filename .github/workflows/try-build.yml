@@ -3,9 +3,8 @@ name: Try build
 # Throwaway branch only: builds the app with every PR combined. The upstream licence forbids
 # publishing modified builds, so the app is uploaded encrypted to a one-off key held outside
 # GitHub (scripts/ci/try-build-recipient.pem) and the artifact expires after a day.
+# Manual only: you build the app on your Mac now, so pushes here don't start a build.
 on:
-  push:
-    branches: [try/all-features]
   workflow_dispatch:
 
 permissions:
