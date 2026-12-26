@@ -216,7 +216,13 @@ public class NearbyConnectionManager : NSObject, NetServiceDelegate, InboundNear
 		super.init()
 	}
 	
+	/// The listener can only be started once, and the Quick Share switch can now be turned on
+	/// again while the app runs, so a second call does nothing.
+	private var listenerStarted=false
+
 	public func becomeVisible(){
+		guard !listenerStarted else { return }
+		listenerStarted=true
 		startTCPListener()
 	}
 	

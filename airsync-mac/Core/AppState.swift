@@ -103,7 +103,7 @@ class AppState: ObservableObject {
         self.silenceAllNotifications = UserDefaults.standard.bool(forKey: "silenceAllNotifications")
         
         self.autoAcceptQuickShare = UserDefaults.standard.bool(forKey: "autoAcceptQuickShare")
-        self.quickShareEnabled = UserDefaults.standard.object(forKey: "quickShareEnabled") == nil ? true : UserDefaults.standard.bool(forKey: "quickShareEnabled")
+        self.quickShareEnabled = QuickShareSettings.isEnabled
         self.isFileAccessEnabled = UserDefaults.standard.object(forKey: "isFileAccessEnabled") == nil ? true : UserDefaults.standard.bool(forKey: "isFileAccessEnabled")
         self.popupSharedImages = UserDefaults.standard.object(forKey: "popupSharedImages") == nil ? true : UserDefaults.standard.bool(forKey: "popupSharedImages")
         let limit = UserDefaults.standard.integer(forKey: "sharedImagePopupsLimit")
@@ -806,7 +806,12 @@ class AppState: ObservableObject {
 
     @Published var quickShareEnabled: Bool {
         didSet {
-            UserDefaults.standard.set(quickShareEnabled, forKey: "quickShareEnabled")
+            UserDefaults.standard.set(quickShareEnabled, forKey: QuickShareSettings.key)
+            // The Settings switch drives the receiver; before, it only saved the value, so the
+            // Mac stayed invisible until the app was restarted.
+            if QuickShareManager.shared.isEnabled != quickShareEnabled {
+                QuickShareManager.shared.isEnabled = quickShareEnabled
+            }
         }
     }
 

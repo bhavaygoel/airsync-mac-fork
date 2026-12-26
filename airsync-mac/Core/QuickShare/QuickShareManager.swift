@@ -14,12 +14,20 @@ struct QuickShareTransferInfo {
     let transfer: TransferMetadata
 }
 
+/// One reading of the Quick Share switch for every part of the app. It is on until the user turns
+/// it off. (The Settings switch read a missing value as on while the receiver read it as off, so on
+/// a fresh install Settings showed Quick Share on but the Mac never became visible.)
+enum QuickShareSettings {
+    static let key = "quickShareEnabled"
+    static var isEnabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+}
+
 @MainActor
 public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, ShareExtensionDelegate {
     public static let shared = QuickShareManager()
-    @Published public var isEnabled: Bool = UserDefaults.standard.bool(forKey: "quickShareEnabled") {
+    @Published public var isEnabled: Bool = QuickShareSettings.isEnabled {
         didSet {
-            UserDefaults.standard.set(isEnabled, forKey: "quickShareEnabled")
+            UserDefaults.standard.set(isEnabled, forKey: QuickShareSettings.key)
             if isEnabled {
                 startService()
             } else {
