@@ -71,6 +71,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>AirSync Fork asks your browser for the address of its current tab when you choose Send current tab, so it can send that page to your phone or tablet.</string>
 	<key>OSAScriptingDefinition</key>
 	<string>AirSync.sdef</string>
 	<key>SUEnableDownloaderService</key>

@@ -1522,11 +1522,15 @@ class AppState: ObservableObject {
         }
     }
 
+    /// How often the Mac pasteboard's change counter is read. Reading it is a cheap integer
+    /// check; at 0.5 s a Mac copy reaches the devices in about half a second instead of 2.5 s.
+    static let clipboardPollInterval: TimeInterval = 0.5
+
     private func startClipboardMonitoring() {
         guard isClipboardSyncEnabled else { return }
         lastClipboardChangeCount = NSPasteboard.general.changeCount
         clipboardCancellable = Timer
-            .publish(every: 2.5, on: .main, in: .default)
+            .publish(every: Self.clipboardPollInterval, on: .main, in: .default)
             .autoconnect()
             .sink { [weak self] _ in
                 guard let self = self, self.device != nil else { return }
@@ -1555,19 +1559,22 @@ class AppState: ObservableObject {
     }
 
     /// Sends a clip copied on the Mac to every connected device (the primary and any peers).
+    /// Bluetooth is only a fallback for when no device is reachable over the WebSocket, so the
+    /// phone no longer gets every clip twice.
     func sendClipboardToAndroid(text: String, sensitive: Bool = false) {
         guard let payload = ClipboardPayload(text: text, sensitive: sensitive) else { return }
-        WebSocketServer.shared.peerHub.broadcastMacClipboard(payload)
+        let delivery = WebSocketServer.shared.peerHub.broadcastMacClipboard(payload)
         // The BLE link has no "sensitive" flag: secrets go over the encrypted WebSocket only.
-        guard !sensitive else { return }
-        // Also send via BLE (primary device only), as upstream does.
+        guard !sensitive, delivery == .sent(deviceCount: 0), BLECentralManager.shared.isAuthenticated else { return }
         BLETransportBridge.shared.sendClipboard(text)
     }
 
     /// Clipboard entries the phone marked as sensitive (passwords, 2FA codes) are wiped after this.
     private static let sensitiveClipboardLifetime: TimeInterval = 90
 
-    func updateClipboardFromAndroid(_ text: String, sensitive: Bool = false) {
+    /// Writes a clip from a device to the Mac pasteboard.
+    /// - Parameter sourceName: the device's name, shown in the notification instead of the text.
+    func updateClipboardFromAndroid(_ text: String, sensitive: Bool = false, sourceName: String? = nil) {
         let pasteboard = NSPasteboard.general
         if sensitive {
             // Keep it on this Mac only (no Universal Clipboard) and mark it per nspasteboard.org so
@@ -1616,8 +1623,10 @@ class AppState: ObservableObject {
                 )
             }
         } else {
-            // Non-plus users or non-URL clipboard content: simple clipboard update notification
-            self.postNativeNotification(id: "clipboard", appName: "Clipboard", title: "Updated", body: text)
+            // Say where the clip came from, but keep its text out of Notification Center: clips
+            // can hold private text that isn't marked sensitive (addresses, messages, tokens).
+            let body = sourceName.map { "Copied from \($0)" } ?? "Copied from your device"
+            self.postNativeNotification(id: "clipboard", appName: "Clipboard", title: "Clipboard updated", body: body)
         }
     }
 
