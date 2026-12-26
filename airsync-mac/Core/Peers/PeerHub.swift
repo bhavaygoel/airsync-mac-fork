@@ -1,0 +1,220 @@
+//
+//  PeerHub.swift
+//  airsync-mac
+//
+//  Lets more than one device connect to this Mac at once. The first device stays the primary
+//  and keeps every existing feature; any other device joins as a clipboard peer. Clips copied on
+//  one device reach the Mac and every other device, with the Mac as the hub.
+//
+
+import Foundation
+
+final class PeerHub {
+    enum RouteResult: Equatable {
+        /// The hub handled the message.
+        case handled
+        /// The sender may not send this type; the message was dropped.
+        case dropped
+        /// A message from the primary that the app's existing handlers should process.
+        case passToPrimaryHandlers
+    }
+
+    private let registry: DeviceRegistry
+    private let echoGuard: ClipboardEchoGuard
+    private let transport: PeerTransport
+    private let primary: PrimarySessionController
+    private let replyProvider: HandshakeReplyProvider
+    private let clipboardSink: ClipboardSink
+    private let logger: PeerLogger
+    private let isLocalAddress: (String) -> Bool
+    private let now: () -> Date
+    /// Held strongly: the observer is a small adapter that nothing else owns.
+    var observer: ConnectedDevicesObserver?
+
+    init(
+        registry: DeviceRegistry = DeviceRegistry(),
+        echoGuard: ClipboardEchoGuard = ClipboardEchoGuard(),
+        transport: PeerTransport,
+        primary: PrimarySessionController,
+        replyProvider: HandshakeReplyProvider,
+        clipboardSink: ClipboardSink,
+        logger: PeerLogger,
+        isLocalAddress: @escaping (String) -> Bool,
+        now: @escaping () -> Date = Date.init
+    ) {
+        self.registry = registry
+        self.echoGuard = echoGuard
+        self.transport = transport
+        self.primary = primary
+        self.replyProvider = replyProvider
+        self.clipboardSink = clipboardSink
+        self.logger = logger
+        self.isLocalAddress = isLocalAddress
+        self.now = now
+    }
+
+    // MARK: - Incoming
+
+    /// Entry point for every decrypted message from a session.
+    func route(type: String, fields: [String: Any], from session: SessionID) -> RouteResult {
+        let sender = senderKind(of: session)
+        guard PeerMessagePolicy.accepts(type, from: sender) else {
+            logger.log("[peers] Dropped \(type) from \(sender) \(session)")
+            return .dropped
+        }
+
+        switch type {
+        case PeerMessagePolicy.handshakeType:
+            handleHandshake(fields, from: session)
+            return .handled
+        case ClipboardMessageCodec.messageType:
+            handleClipboard(fields, from: session)
+            return .handled
+        case "userDisconnected" where sender == .peer:
+            // A peer closing its own link must not tear down the primary's state.
+            removeSession(session)
+            transport.close(session)
+            return .handled
+        default:
+            return .passToPrimaryHandlers
+        }
+    }
+
+    /// Call when a session's socket has closed, for any reason.
+    @discardableResult
+    func sessionClosed(_ session: SessionID) -> ConnectedDevice? {
+        removeSession(session)
+    }
+
+    /// Call when the server stops and every session is gone.
+    func reset() {
+        registry.removeAll()
+        notifyObserver()
+    }
+
+    // MARK: - Outgoing
+
+    /// Sends a clip copied on the Mac to every connected device that syncs the clipboard.
+    /// Returns the number of devices it was sent to.
+    @discardableResult
+    func broadcastMacClipboard(_ payload: ClipboardPayload) -> Int {
+        guard echoGuard.admit(payload, at: now()) else { return 0 }
+        return send(payload, to: registry.sessions(with: .clipboardText))
+    }
+
+    /// Asks a peer to disconnect. The device stops reconnecting on its own, as when the user
+    /// disconnects on the device. Has no effect on the primary, which the existing UI manages.
+    func disconnectPeer(_ session: SessionID) {
+        guard registry.device(for: session)?.role == .peer else { return }
+        if let request = try? JSONSerialization.data(withJSONObject: ["type": "disconnectRequest", "data": [String: Any]()]) {
+            transport.send(request, to: session)
+        }
+        removeSession(session)
+    }
+
+    var connectedDevices: [ConnectedDevice] { registry.all }
+
+    // MARK: - Handshake
+
+    private func handleHandshake(_ fields: [String: Any], from session: SessionID) {
+        guard let device = DeviceDescriptor(handshake: fields) else {
+            logger.log("[peers] Ignored a handshake without a device name from \(session)")
+            return
+        }
+
+        let currentPrimary = primary.primarySession
+        let outcome = HandshakeResolver.resolve(
+            session: session,
+            device: device,
+            isLocalAddress: isLocalAddress(device.targetAddress),
+            currentPrimary: currentPrimary,
+            primaryDevice: currentPrimary.flatMap { registry.device(for: $0)?.descriptor }
+        )
+        logger.log("[peers] Handshake from \(session) (\(device.platform.rawValue)): \(outcome)")
+
+        switch outcome {
+        case .ignore:
+            return
+        case .replacePrimary(let previous):
+            registry.remove(previous)
+            // Adopt the new primary before closing the old socket, so the old socket's close is
+            // never mistaken for the primary device going away.
+            adoptAsPrimary(device, session: session, fields: fields)
+            transport.close(previous)
+        case .primary:
+            adoptAsPrimary(device, session: session, fields: fields)
+        case .peer:
+            let stale = registry.register(ConnectedDevice(session: session, descriptor: device, role: .peer, connectedAt: now()))
+            sendHandshakeReply(to: session)
+            closeStaleSessions(stale)
+        }
+        notifyObserver()
+    }
+
+    private func adoptAsPrimary(_ device: DeviceDescriptor, session: SessionID, fields: [String: Any]) {
+        let stale = registry.register(ConnectedDevice(session: session, descriptor: device, role: .primary, connectedAt: now()))
+        primary.adoptPrimary(session, handshake: fields)
+        sendHandshakeReply(to: session)
+        closeStaleSessions(stale)
+    }
+
+    /// Sessions left behind when a device reconnected before its old socket timed out.
+    private func closeStaleSessions(_ sessions: [SessionID]) {
+        for stale in sessions {
+            logger.log("[peers] Closing stale session \(stale) of a reconnected device")
+            transport.close(stale)
+        }
+    }
+
+    /// Every device, primary or peer, gets its own reply. Upstream replied to the primary only,
+    /// so a second device timed out and reconnected in a loop.
+    private func sendHandshakeReply(to session: SessionID) {
+        guard let reply = replyProvider.handshakeReply() else {
+            logger.log("[peers] Could not build the handshake reply")
+            return
+        }
+        transport.send(reply, to: session)
+    }
+
+    // MARK: - Clipboard
+
+    private func handleClipboard(_ fields: [String: Any], from session: SessionID) {
+        guard let device = registry.device(for: session),
+              device.descriptor.capabilities.contains(.clipboardText),
+              let payload = ClipboardMessageCodec.decode(fields: fields) else { return }
+        guard echoGuard.admit(payload, at: now()) else {
+            logger.log("[peers] Dropped a repeated clip from \(session)")
+            return
+        }
+
+        clipboardSink.applyClipboard(payload, from: device.descriptor)
+        let targets = registry.sessions(with: .clipboardText, excluding: session)
+        let delivered = send(payload, to: targets)
+        logger.log("[peers] Clip from \(session) (\(payload.logDescription)) relayed to \(delivered) device(s)")
+    }
+
+    private func send(_ payload: ClipboardPayload, to sessions: [SessionID]) -> Int {
+        guard !sessions.isEmpty, let message = ClipboardMessageCodec.encode(payload) else { return 0 }
+        return sessions.reduce(0) { count, session in
+            transport.send(message, to: session) ? count + 1 : count
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func senderKind(of session: SessionID) -> PeerMessagePolicy.SenderKind {
+        if session == primary.primarySession { return .primary }
+        return registry.device(for: session) == nil ? .unidentified : .peer
+    }
+
+    @discardableResult
+    private func removeSession(_ session: SessionID) -> ConnectedDevice? {
+        let removed = registry.remove(session)
+        if removed != nil { notifyObserver() }
+        return removed
+    }
+
+    private func notifyObserver() {
+        observer?.connectedDevicesDidChange(registry.all)
+    }
+}

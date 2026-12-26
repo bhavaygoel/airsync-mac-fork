@@ -15,16 +15,20 @@ extension WebSocketServer {
     /// Central router for incoming WebSocket messages.
     /// Decodes message type and dispatches to specific specialized handlers.
     func handleMessage(_ message: Message, session: WebSocketSession) {
-        let sessionId = ObjectIdentifier(session)
-        
-        if message.type != .device && sessionId != primarySessionID {
-            print("[websocket] Ignoring message of type \(message.type) from non-primary session")
+        // Handshakes, clipboard sync and peer disconnects are handled by PeerHub for every
+        // device. Everything else is accepted from the primary device only.
+        let fields = message.data.value as? [String: Any] ?? [:]
+        switch peerHub.route(type: message.type.rawValue, fields: fields, from: SessionID(session)) {
+        case .handled, .dropped:
             return
+        case .passToPrimaryHandlers:
+            break
         }
 
         switch message.type {
-        case .device:
-            handleDeviceHandshake(message, session: session)
+        case .device, .clipboardUpdate:
+            // Handled by PeerHub above.
+            break
         case .notification:
             handleNotification(message)
         case .callEvent:
@@ -51,8 +55,6 @@ extension WebSocketServer {
             handleMediaControlResponse(message)
         case .appIcons:
             handleAppIcons(message)
-        case .clipboardUpdate:
-            handleClipboardUpdate(message)
         case .macMediaControl:
             handleMacMediaControlRequest(message)
         case .callControlResponse:
@@ -100,32 +102,10 @@ extension WebSocketServer {
         }
     }
 
-    /// Processes initial device handshake.
-    /// Handles device registration, wallpaper syncing, and IP conflict resolution for local network priority.
-    private func handleDeviceHandshake(_ message: Message, session: WebSocketSession) {
-        let sessionId = ObjectIdentifier(session)
-        self.lock.lock()
-        
-        let incomingTargetIp = (message.data.value as? [String: Any])?["targetIpAddress"] as? String ?? ""
-        let isIncomingLocal = ipIsPrivatePreferred(incomingTargetIp)
-        
-        if let oldPrimary = primarySessionID, oldPrimary != sessionId {
-            if isIncomingLocal {
-                print("[websocket] New local session taking over as primary. Closing old session.")
-                activeSessions.first(where: { ObjectIdentifier($0) == oldPrimary })?.writeBinary([])
-                self.primarySessionID = sessionId
-            } else {
-                print("[websocket] Ignoring non-local session takeover attempt (\(incomingTargetIp)) to maintain stability.")
-                self.lock.unlock()
-                return
-            }
-        } else {
-            self.primarySessionID = sessionId
-        }
-        self.lock.unlock()
-        
-        if let dict = message.data.value as? [String: Any],
-           let name = dict["name"] as? String,
+    /// Runs upstream's single-device handshake handling for the session PeerHub made primary:
+    /// device state, wallpaper, ADB, BLE token. The handshake reply is sent by PeerHub.
+    func applyPrimaryHandshake(_ dict: [String: Any]) {
+        if let name = dict["name"] as? String,
            let ip = dict["ipAddress"] as? String,
            let port = dict["port"] as? Int {
 
@@ -258,8 +238,6 @@ extension WebSocketServer {
             if UserDefaults.standard.hasPairedDeviceOnce == false {
                 UserDefaults.standard.hasPairedDeviceOnce = true
             }
-            
-            sendMacInfoResponse()
         }
     }
 
@@ -696,14 +674,6 @@ extension WebSocketServer {
         }
     }
 
-    private func handleClipboardUpdate(_ message: Message) {
-        if let dict = message.data.value as? [String: Any],
-           let text = dict["text"] as? String {
-            let sensitive = (dict["sensitive"] as? Bool) ?? false
-            AppState.shared.updateClipboardFromAndroid(text, sensitive: sensitive)
-        }
-    }
-
     private func handleCallControlResponse(_ message: Message) {
         if let dict = message.data.value as? [String: Any],
            let action = dict["action"] as? String,
@@ -724,7 +694,8 @@ extension WebSocketServer {
         sendDataToFirstAvailable(data)
     }
 
-    private func sendMacInfoResponse() {
+    /// The `macInfo` message every device waits for before it treats the link as connected.
+    func macInfoMessageData() -> Data? {
         let macName = AppState.shared.myDevice?.name ?? (Host.current().localizedName ?? "My Mac")
         let categoryTypeRaw = DeviceTypeUtil.deviceTypeDescription()
         let exactDeviceNameRaw = DeviceTypeUtil.deviceFullDescription()
@@ -758,13 +729,11 @@ extension WebSocketServer {
                     "data": jsonDict
                 ]
 
-                let messageJsonData = try JSONSerialization.data(withJSONObject: messageDict, options: [])
-                if let messageJsonString = String(data: messageJsonData, encoding: .utf8) {
-                    sendToFirstAvailable(message: messageJsonString)
-                }
+                return try JSONSerialization.data(withJSONObject: messageDict, options: [])
             }
         } catch {
             print("[websocket] Error creating mac info response: \(error)")
         }
+        return nil
     }
 }

@@ -76,11 +76,17 @@ class WebSocketServer: ObservableObject {
     internal var servers: [String: HttpServer] = [:]
     internal var isListeningOnAll = false
 
+    /// Every device that finished its handshake: the primary and any clipboard peers.
+    @Published var connectedDevices: [ConnectedDevice] = []
+    /// Multi-device routing: handshakes, clipboard sync and peers. Set once in `init`.
+    private(set) var peerHub: PeerHub!
+
     internal var lastKnownAdapters: [(name: String, address: String)] = []
     internal var lastLoggedSelectedAdapter: (name: String, address: String)? = nil
 
     init() {
         loadOrGenerateSymmetricKey()
+        peerHub = makePeerHub()
         setupWebSocket(for: server)
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, error in
             if let err = error {
@@ -202,6 +208,7 @@ class WebSocketServer: ObservableObject {
         primarySessionID = nil
         stopPing()
         lock.unlock()
+        peerHub.reset()
         DispatchQueue.main.async { AppState.shared.webSocketStatus = .stopped }
         stopNetworkMonitoring()
     }
@@ -282,7 +289,9 @@ class WebSocketServer: ObservableObject {
                 let sessionCount = self.activeSessions.count
                 let wasPrimary = (ObjectIdentifier(session) == self.primarySessionID)
                 if wasPrimary { self.primarySessionID = nil }
+                self.lastActivity.removeValue(forKey: ObjectIdentifier(session))
                 self.lock.unlock()
+                self.peerHub.sessionClosed(SessionID(session))
                 
                 if sessionCount == 0 {
                     MacRemoteManager.shared.stopVolumeMonitoring()

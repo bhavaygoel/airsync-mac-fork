@@ -1,0 +1,222 @@
+import XCTest
+@testable import PeerKit
+
+final class PeerHubTests: XCTestCase {
+    private var f: HubFixture!
+    private let s24 = FakeSocket("s24"), pad = FakeSocket("pad"), tab = FakeSocket("tab")
+
+    override func setUp() {
+        super.setUp()
+        f = HubFixture()
+    }
+
+    private func connectPhoneAndPad() {
+        f.connect(s24)
+        f.handshake(s24, Handshake.android(id: "s24", name: "Galaxy S24"))
+        f.connect(pad)
+        f.handshake(pad, Handshake.android(id: "pad7", name: "Xiaomi Pad 7"))
+    }
+
+    // MARK: Handshake
+
+    func testEveryDeviceGetsItsOwnHandshakeReply() {
+        connectPhoneAndPad()
+        XCTAssertEqual(f.transport.types(to: s24.id), ["macInfo"])
+        XCTAssertEqual(f.transport.types(to: pad.id), ["macInfo"], "upstream only answered the primary")
+    }
+
+    func testSecondDeviceIsAPeerAndDoesNotTouchThePrimary() {
+        connectPhoneAndPad()
+        XCTAssertEqual(f.primary.primarySession, s24.id)
+        XCTAssertEqual(f.primary.adopted, [s24.id], "the pad must not run the single-device handshake")
+        XCTAssertTrue(f.transport.closed.isEmpty, "upstream closed the old primary here")
+        XCTAssertEqual(f.hub.connectedDevices.map(\.role), [.primary, .peer])
+    }
+
+    func testNonLocalSecondDeviceStillGetsAReply() {
+        f.connect(s24)
+        f.handshake(s24, Handshake.android(id: "s24", name: "Galaxy S24"))
+        f.connect(pad)
+        f.handshake(pad, Handshake.android(id: "pad7", name: "Xiaomi Pad 7", target: "100.64.0.9"))
+        XCTAssertEqual(f.transport.types(to: pad.id), ["macInfo"])
+    }
+
+    func testPrimaryReconnectingLocallyReplacesItsOldSession() {
+        f.connect(s24)
+        f.handshake(s24, Handshake.android(id: "s24", name: "Galaxy S24"))
+        let s24Again = FakeSocket("s24-again")
+        f.handshake(s24Again, Handshake.android(id: "s24", name: "Galaxy S24"))
+        XCTAssertEqual(f.primary.primarySession, s24Again.id)
+        XCTAssertEqual(f.transport.closed, [s24.id])
+        XCTAssertEqual(f.hub.connectedDevices.count, 1)
+    }
+
+    func testPeerReconnectingClosesItsStaleSession() {
+        connectPhoneAndPad()
+        let padAgain = FakeSocket("pad-again")
+        f.handshake(padAgain, Handshake.android(id: "pad7", name: "Xiaomi Pad 7"))
+        XCTAssertEqual(f.transport.closed, [pad.id])
+        XCTAssertEqual(f.hub.connectedDevices.map(\.session), [s24.id, padAgain.id])
+    }
+
+    func testHandshakeWithoutNameIsIgnored() {
+        f.connect(s24)
+        _ = f.hub.route(type: "device", fields: ["id": "x"], from: s24.id)
+        XCTAssertTrue(f.transport.sent.isEmpty)
+        XCTAssertTrue(f.primary.adopted.isEmpty)
+    }
+
+    // MARK: Routing
+
+    func testPeerMayNotSendPrimaryOnlyMessages() {
+        connectPhoneAndPad()
+        XCTAssertEqual(f.hub.route(type: "notification", fields: [:], from: pad.id), .dropped)
+        XCTAssertEqual(f.hub.route(type: "status", fields: [:], from: pad.id), .dropped)
+        XCTAssertEqual(f.hub.route(type: "notification", fields: [:], from: s24.id), .passToPrimaryHandlers)
+    }
+
+    func testUnidentifiedSessionMayOnlyHandshake() {
+        connectPhoneAndPad()
+        let stranger = FakeSocket("stranger")
+        XCTAssertEqual(f.copy("hi", on: stranger), .dropped)
+        XCTAssertTrue(f.clipboard.applied.isEmpty)
+    }
+
+    func testPrimaryUserDisconnectGoesToExistingHandler() {
+        connectPhoneAndPad()
+        XCTAssertEqual(f.hub.route(type: "userDisconnected", fields: [:], from: s24.id), .passToPrimaryHandlers)
+    }
+
+    func testPeerUserDisconnectRemovesOnlyThePeer() {
+        connectPhoneAndPad()
+        XCTAssertEqual(f.hub.route(type: "userDisconnected", fields: [:], from: pad.id), .handled)
+        XCTAssertEqual(f.transport.closed, [pad.id])
+        XCTAssertEqual(f.hub.connectedDevices.map(\.session), [s24.id])
+        XCTAssertEqual(f.primary.primarySession, s24.id)
+    }
+
+    // MARK: Clipboard
+
+    func testClipFromPrimaryReachesTheMacAndEveryPeer() {
+        connectPhoneAndPad()
+        f.connect(tab)
+        f.handshake(tab, Handshake.android(id: "tab", name: "Old tablet"))
+        f.copy("from phone", on: s24)
+
+        XCTAssertEqual(f.clipboard.applied.map(\.payload.text), ["from phone"])
+        XCTAssertEqual(f.clipboard.applied.first?.deviceName, "Galaxy S24")
+        XCTAssertEqual(f.transport.types(to: pad.id).last, "clipboardUpdate")
+        XCTAssertEqual(f.transport.types(to: tab.id).last, "clipboardUpdate")
+        XCTAssertFalse(f.transport.types(to: s24.id).contains("clipboardUpdate"), "never sent back to the source")
+    }
+
+    func testClipFromPeerReachesTheMacAndThePrimary() {
+        connectPhoneAndPad()
+        f.copy("from pad", on: pad)
+        XCTAssertEqual(f.clipboard.applied.map(\.payload.text), ["from pad"])
+        XCTAssertEqual(clipTexts(to: s24), ["from pad"])
+        XCTAssertTrue(clipTexts(to: pad).isEmpty)
+    }
+
+    func testMacClipGoesToEveryDevice() throws {
+        connectPhoneAndPad()
+        let sent = f.hub.broadcastMacClipboard(try XCTUnwrap(ClipboardPayload(text: "from mac", sensitive: false)))
+        XCTAssertEqual(sent, 2)
+        XCTAssertEqual(clipTexts(to: s24), ["from mac"])
+        XCTAssertEqual(clipTexts(to: pad), ["from mac"])
+    }
+
+    func testSensitiveFlagSurvivesTheRelay() {
+        connectPhoneAndPad()
+        f.copy("482913", sensitive: true, on: s24)
+        let relayed = f.transport.messages(to: pad.id).last
+        XCTAssertEqual((relayed?["data"] as? [String: Any])?["sensitive"] as? Bool, true)
+        XCTAssertEqual(f.clipboard.applied.last?.payload.sensitive, true)
+    }
+
+    func testClipboardTextNeverReachesTheLog() {
+        connectPhoneAndPad()
+        f.copy("correct horse battery staple", sensitive: true, on: s24)
+        f.copy("ordinary text", on: pad)
+        _ = f.hub.broadcastMacClipboard(ClipboardPayload(text: "mac secret", sensitive: true)!)
+        for line in f.logger.lines {
+            XCTAssertFalse(line.contains("correct horse"), line)
+            XCTAssertFalse(line.contains("ordinary text"), line)
+            XCTAssertFalse(line.contains("mac secret"), line)
+        }
+    }
+
+    func testRepeatedClipIsNotRelayedTwice() {
+        connectPhoneAndPad()
+        f.copy("same", on: s24)
+        f.clock.advance(0.5)
+        f.copy("same", on: s24)   // e.g. once over the WebSocket and once more by a retry
+        f.clock.advance(0.5)
+        f.copy("same", on: pad)   // a device echoing what it just received
+        XCTAssertEqual(f.clipboard.applied.count, 1)
+        XCTAssertEqual(clipTexts(to: pad), ["same"])
+        XCTAssertTrue(clipTexts(to: s24).isEmpty)
+    }
+
+    func testMacClipEchoedBackByAPhoneIsDropped() {
+        connectPhoneAndPad()
+        _ = f.hub.broadcastMacClipboard(ClipboardPayload(text: "mac", sensitive: false)!)
+        f.clock.advance(1)
+        f.copy("mac", on: s24)
+        XCTAssertTrue(f.clipboard.applied.isEmpty)
+    }
+
+    func testUnreachableDeviceDoesNotStopTheOthers() {
+        connectPhoneAndPad()
+        f.connect(tab)
+        f.handshake(tab, Handshake.android(id: "tab", name: "Old tablet"))
+        f.transport.unreachable = [pad.id]
+        let sent = f.hub.broadcastMacClipboard(ClipboardPayload(text: "x", sensitive: false)!)
+        XCTAssertEqual(sent, 2)
+        XCTAssertEqual(clipTexts(to: tab), ["x"])
+    }
+
+    func testDeviceWithoutClipboardCapabilityIsSkipped() {
+        f.connect(s24)
+        f.handshake(s24, Handshake.android(id: "s24", name: "Galaxy S24"))
+        var fields = Handshake.android(id: "watch", name: "Watch")
+        fields["capabilities"] = ["notifications"]
+        f.handshake(pad, fields)
+        f.copy("x", on: s24)
+        XCTAssertTrue(clipTexts(to: pad).isEmpty)
+        XCTAssertEqual(f.copy("y", on: pad), .handled)
+        XCTAssertEqual(f.clipboard.applied.count, 1, "its clips are ignored too")
+    }
+
+    // MARK: Disconnects
+
+    func testPeerDropLeavesThePrimaryAlone() {
+        connectPhoneAndPad()
+        f.disconnect(pad)
+        XCTAssertEqual(f.primary.primarySession, s24.id)
+        XCTAssertEqual(f.hub.connectedDevices.map(\.session), [s24.id])
+        f.copy("still works", on: s24)
+        XCTAssertEqual(f.clipboard.applied.count, 1)
+    }
+
+    func testDisconnectPeerSendsARequestAndForgetsIt() {
+        connectPhoneAndPad()
+        f.hub.disconnectPeer(pad.id)
+        XCTAssertEqual(f.transport.types(to: pad.id).last, "disconnectRequest")
+        XCTAssertEqual(f.hub.connectedDevices.count, 1)
+        f.hub.disconnectPeer(s24.id)
+        XCTAssertFalse(f.transport.types(to: s24.id).contains("disconnectRequest"), "the primary is not managed here")
+    }
+
+    func testObserverSeesEveryChange() {
+        connectPhoneAndPad()
+        f.disconnect(pad)
+        XCTAssertEqual(f.observer.snapshots.map(\.count), [1, 2, 1])
+    }
+
+    private func clipTexts(to socket: FakeSocket) -> [String] {
+        f.transport.messages(to: socket.id)
+            .filter { $0["type"] as? String == "clipboardUpdate" }
+            .compactMap { ($0["data"] as? [String: Any])?["text"] as? String }
+    }
+}

@@ -63,6 +63,9 @@ struct MenubarView: View {
             
             DiscoverySegmentView()
                 .staggeredEntrance(index: 2, isVisible: appState.isMenubarWindowOpen)
+
+            ConnectedDevicesSegmentView()
+                .staggeredEntrance(index: 2, isVisible: appState.isMenubarWindowOpen)
             
             MediaSegmentView()
                 .staggeredEntrance(index: 3, isVisible: appState.isMenubarWindowOpen)

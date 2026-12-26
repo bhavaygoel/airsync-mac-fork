@@ -1,0 +1,117 @@
+//
+//  WebSocketServer+Peers.swift
+//  airsync-mac
+//
+//  Connects PeerHub (platform-neutral, in Core/Peers) to the WebSocket server and the app.
+//  Each adapter does one job so PeerHub depends only on small interfaces.
+//
+
+import Foundation
+
+extension WebSocketServer {
+    func makePeerHub() -> PeerHub {
+        let hub = PeerHub(
+            transport: WebSocketPeerTransport(server: self),
+            primary: WebSocketPrimarySessionController(server: self),
+            replyProvider: MacInfoHandshakeReplyProvider(server: self),
+            clipboardSink: AppStateClipboardSink(),
+            logger: ConsolePeerLogger(),
+            isLocalAddress: { [weak self] address in self?.ipIsPrivatePreferred(address) ?? false }
+        )
+        hub.observer = ConnectedDevicesPublisher(server: self)
+        return hub
+    }
+
+    /// Called by `ConnectedDevicesPublisher` on the main queue.
+    func publishConnectedDevices(_ devices: [ConnectedDevice]) {
+        connectedDevices = devices
+    }
+
+    /// Asks a clipboard peer to disconnect (from the device list in the menu bar).
+    func disconnectPeer(_ session: SessionID) {
+        peerHub.disconnectPeer(session)
+    }
+}
+
+/// Sends PeerHub's messages over the WebSocket session they are addressed to, encrypted.
+final class WebSocketPeerTransport: PeerTransport {
+    private weak var server: WebSocketServer?
+
+    init(server: WebSocketServer) {
+        self.server = server
+    }
+
+    func send(_ message: Data, to session: SessionID) -> Bool {
+        server?.sendData(message, toSession: session) ?? false
+    }
+
+    func close(_ session: SessionID) {
+        server?.closeSession(session)
+    }
+}
+
+/// The primary session stays owned by WebSocketServer, which the rest of the app reads.
+final class WebSocketPrimarySessionController: PrimarySessionController {
+    private weak var server: WebSocketServer?
+
+    init(server: WebSocketServer) {
+        self.server = server
+    }
+
+    var primarySession: SessionID? {
+        guard let server else { return nil }
+        server.lock.lock()
+        defer { server.lock.unlock() }
+        return server.primarySessionID.map { SessionID($0) }
+    }
+
+    func adoptPrimary(_ session: SessionID, handshake fields: [String: Any]) {
+        guard let server else { return }
+        server.lock.lock()
+        server.primarySessionID = session.objectIdentifier
+        server.lock.unlock()
+        server.applyPrimaryHandshake(fields)
+    }
+}
+
+final class MacInfoHandshakeReplyProvider: HandshakeReplyProvider {
+    private weak var server: WebSocketServer?
+
+    init(server: WebSocketServer) {
+        self.server = server
+    }
+
+    func handshakeReply() -> Data? {
+        server?.macInfoMessageData()
+    }
+}
+
+/// Writes clips from any device to the Mac pasteboard through AppState, which already handles
+/// sensitive clips (host-only, concealed markers, 90-second wipe, no notification).
+final class AppStateClipboardSink: ClipboardSink {
+    func applyClipboard(_ payload: ClipboardPayload, from device: DeviceDescriptor) {
+        AppState.shared.updateClipboardFromAndroid(payload.text, sensitive: payload.sensitive)
+    }
+}
+
+final class ConsolePeerLogger: PeerLogger {
+    func log(_ message: String) {
+        print(message)
+    }
+}
+
+/// Moves device-list changes to the main queue for SwiftUI.
+final class ConnectedDevicesPublisher: ConnectedDevicesObserver {
+    private weak var server: WebSocketServer?
+
+    init(server: WebSocketServer) {
+        self.server = server
+    }
+
+    func connectedDevicesDidChange(_ devices: [ConnectedDevice]) {
+        let server = self.server
+        DispatchQueue.main.async {
+            server?.publishConnectedDevices(devices)
+        }
+    }
+}
