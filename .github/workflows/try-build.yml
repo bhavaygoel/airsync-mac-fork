@@ -13,14 +13,16 @@ permissions:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - name: Check out
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Select the newest Xcode
-        run: scripts/ci/select-xcode.sh
+        run: |
+          ls -d /Applications/Xcode*.app
+          scripts/ci/select-xcode.sh
 
       - name: Build (Self Compiled, ad-hoc signed)
         run: |
