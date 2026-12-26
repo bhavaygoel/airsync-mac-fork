@@ -1,0 +1,39 @@
+//
+//  WebSocketServer+Bluetooth.swift
+//  airsync-mac
+//
+//  Fork: the main device's WebSocket messages over the encrypted Bluetooth link, when Wi-Fi is
+//  down (DOCUMENTATION.md section 22c). Same handlers, so features work the same way.
+//
+
+import Foundation
+
+extension WebSocketServer {
+    /// Sends a message the Mac built over Bluetooth, if the link is up and the message fits.
+    func sendOverBluetooth(_ json: Data) -> Bool {
+        let bluetooth = BLECentralManager.shared
+        guard bluetooth.supportsMessages, BluetoothMessagePolicy.maySend(json) else { return false }
+        return bluetooth.sendMessage(json)
+    }
+
+    /// A message from the phone that arrived over the encrypted Bluetooth link.
+    func handleBluetoothMessage(_ json: Data) {
+        guard let message = try? JSONDecoder().decode(Message.self, from: json),
+              BluetoothMessagePolicy.mayReceive(type: message.type.rawValue) else {
+            print("[ble] Ignored a Bluetooth message the Mac doesn't take over Bluetooth")
+            return
+        }
+        let fields = message.data.value as? [String: Any] ?? [:]
+        let deviceName = BLECentralManager.shared.connectedDeviceName ?? "Phone"
+        switch message.type {
+        case .clipboardUpdate:
+            guard let payload = ClipboardMessageCodec.decode(fields: fields) else { return }
+            AppState.shared.updateClipboardFromAndroid(payload.text, sensitive: payload.sensitive, sourceName: deviceName)
+        case .findMac:
+            guard case .findMac(let ring)? = DeviceCommand(type: message.type.rawValue, fields: fields) else { return }
+            FindMyMacService.shared.handleBluetoothRequest(ring: ring, deviceName: deviceName)
+        default:
+            dispatchFromMainDevice(message)
+        }
+    }
+}

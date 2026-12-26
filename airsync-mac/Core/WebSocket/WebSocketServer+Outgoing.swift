@@ -31,7 +31,8 @@ extension WebSocketServer {
         defer { lock.unlock() }
         guard let pId = primarySessionID,
               let session = activeSessions.first(where: { ObjectIdentifier($0) == pId }) else {
-            return false
+            // Fork: no Wi-Fi session, so try the encrypted Bluetooth link with the same message
+            return sendOverBluetooth(data)
         }
         writeEncrypted(data, to: session)
         return true
@@ -76,7 +77,8 @@ extension WebSocketServer {
         do {
             let jsonData = try JSONSerialization.data(withJSONObject: messageDict, options: [])
             let sent = sendDataToFirstAvailable(jsonData)
-            if !sent && BLECentralManager.shared.isAuthenticated {
+            // Older layout: one characteristic per kind of message, for phones without section 22c
+            if !sent && BLECentralManager.shared.isAuthenticated && !BLECentralManager.shared.supportsMessages {
                 sendOverBLE(type: type, data: data)
             }
         } catch {

@@ -19,6 +19,9 @@ struct BLEConstants {
     static let charSystemState = CBUUID(string: "a1520106\(uuidBase)")
     static let charMacControl = CBUUID(string: "a1520107\(uuidBase)")
     static let charDeviceName = CBUUID(string: "a1520108\(uuidBase)")
+    // Fork: the same JSON messages as the WebSocket, sealed (DOCUMENTATION.md section 22c)
+    static let charMessageWrite = CBUUID(string: "a1520109\(uuidBase)")
+    static let charMessageNotify = CBUUID(string: "a152010a\(uuidBase)")
 
     // Notification Characteristics
     static let charNotificationData = CBUUID(string: "a1520201\(uuidBase)")

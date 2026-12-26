@@ -168,6 +168,19 @@ class BLECentralManager: NSObject, ObservableObject {
         }
     }
     
+    /// Fork: whether the phone takes WebSocket-protocol messages over Bluetooth (section 22c).
+    var supportsMessages: Bool {
+        isAuthenticated && characteristics[BLEConstants.charMessageWrite] != nil
+    }
+
+    /// Fork: sends one WebSocket-protocol JSON message over the encrypted link.
+    @discardableResult
+    func sendMessage(_ json: Data) -> Bool {
+        guard supportsMessages else { return false }
+        sendSealed(characteristicUUID: BLEConstants.charMessageWrite, message: json)
+        return true
+    }
+
     /// Sends a small value. Fork: sealed and packetized like every other message, never raw.
     func write(characteristicUUID: CBUUID, data: Data) {
         sendSealed(characteristicUUID: characteristicUUID, message: data)
@@ -562,6 +575,11 @@ extension BLECentralManager: CBPeripheralDelegate {
                 } else {
                     AppState.shared.status?.battery.level = level
                 }
+            }
+        case BLEConstants.charMessageNotify:
+            guard let message = assembleAndOpen(uuid: characteristic.uuid, data: data) else { return }
+            DispatchQueue.main.async {
+                WebSocketServer.shared.handleBluetoothMessage(message)
             }
         case BLEConstants.charNotificationData, BLEConstants.charMediaState, BLEConstants.charClipboardDataNotify, BLEConstants.charDeviceName, BLEConstants.charNotificationDismissNotify, BLEConstants.charMacControl:
             handleChunkedUpdate(uuid: characteristic.uuid, data: data)

@@ -799,6 +799,10 @@ Every other message, on every characteristic, is sealed before it is split into 
 
 Wi-Fi: both apps now drop any WebSocket message that isn't sealed with `K` (upstream read the raw text when decryption failed or no key was set) and never send one in the clear.
 
+### 22c. WebSocket messages over Bluetooth LE (fork)
+
+Two more characteristics in the system service carry the same JSON messages as the WebSocket, sealed as in section 22b: `a1520109` (Mac writes) and `a152010a` (phone notifies). When there is no WebSocket session, each app sends a message there instead, if it is at most 32 KB and not one of the types that stay on Wi-Fi: the handshake (`device`, `macInfo`), `clipboardImage`, `appIcons`, `browseLs`/`browseData`, `mediaDragStart`, and pointer moves (`remoteControl` `mouse_move`, `mouse_click`, `mouse_scroll`). The receiver hands it to the same handlers as a WebSocket message from the main device. Phone-side notifications too large for this (with an icon) still go as title and text on the older notification characteristic. The older one-characteristic-per-kind layout stays for anything not moved yet and as the Mac's fallback for phones without these characteristics.
+
 ---
 
 ## File Transfer Protocol
