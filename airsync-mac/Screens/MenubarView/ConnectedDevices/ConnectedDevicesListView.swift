@@ -14,6 +14,8 @@ struct ConnectedDeviceActions {
     var sendCurrentTab: (ConnectedDevice) -> Void = { _ in }
     var disconnectPeer: (ConnectedDevice) -> Void = { _ in }
     var ring: (ConnectedDevice, _ on: Bool) -> Void = { _, _ in }
+    /// Shows the pairing code again so another device can join.
+    var addDevice: () -> Void = {}
 }
 
 struct ConnectedDevicesListView: View {
@@ -22,8 +24,18 @@ struct ConnectedDevicesListView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Connected devices")
-                .font(.headline)
+            HStack {
+                Text("Connected devices")
+                    .font(.headline)
+                Spacer()
+                Button(action: actions.addDevice) {
+                    Image(systemName: "plus.circle")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Connect another device")
+                .accessibilityLabel("Connect another device")
+            }
 
             ForEach(devices) { device in
                 ConnectedDeviceRow(device: device, actions: actions)
