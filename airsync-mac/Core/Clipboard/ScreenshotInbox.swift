@@ -52,8 +52,17 @@ enum ScreenshotInbox {
                 existing: existing
             )
             let url = folder.appendingPathComponent(name, isDirectory: false)
-            // `.withoutOverwriting` refuses to replace a file that appeared in the meantime.
-            try payload.data.write(to: url, options: [.atomic, .withoutOverwriting])
+            // Data.write can't combine `.atomic` with `.withoutOverwriting`: Foundation asserts
+            // and the app crashes. So write the whole file under a hidden name first, then move it
+            // into place. The move fails rather than replace a file that appeared in the meantime.
+            let partial = folder.appendingPathComponent(".\(UUID().uuidString).partial", isDirectory: false)
+            try payload.data.write(to: partial, options: .withoutOverwriting)
+            do {
+                try fileManager.moveItem(at: partial, to: url)
+            } catch {
+                try? fileManager.removeItem(at: partial)
+                throw error
+            }
             return url
         } catch {
             print("[screenshots] Could not save a device screenshot: \(error.localizedDescription)")
