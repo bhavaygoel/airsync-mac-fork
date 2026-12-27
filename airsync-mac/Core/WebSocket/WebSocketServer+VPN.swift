@@ -13,4 +13,9 @@ extension WebSocketServer {
     func currentVPNAddresses() -> [String] {
         VPNAddresses.addresses(in: getAvailableNetworkAdapters())
     }
+
+    /// How a device reaches the Mac, from the Mac address it dialled.
+    func connectionRoute(forTargetAddress address: String) -> ConnectionRoute? {
+        ConnectionRoute.classify(targetAddress: address, macTunnelAddresses: currentVPNAddresses())
+    }
 }

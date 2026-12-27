@@ -27,6 +27,7 @@ final class PeerHub {
     private let clipboardSink: ClipboardSink
     private let logger: PeerLogger
     private let isLocalAddress: (String) -> Bool
+    private let routeOf: (String) -> ConnectionRoute?
     private let now: () -> Date
     /// Held strongly: the observer is a small adapter that nothing else owns.
     var observer: ConnectedDevicesObserver?
@@ -44,6 +45,7 @@ final class PeerHub {
         clipboardSink: ClipboardSink,
         logger: PeerLogger,
         isLocalAddress: @escaping (String) -> Bool,
+        routeOf: @escaping (String) -> ConnectionRoute? = { _ in nil },
         now: @escaping () -> Date = Date.init
     ) {
         self.registry = registry
@@ -54,6 +56,7 @@ final class PeerHub {
         self.clipboardSink = clipboardSink
         self.logger = logger
         self.isLocalAddress = isLocalAddress
+        self.routeOf = routeOf
         self.now = now
     }
 
@@ -176,7 +179,7 @@ final class PeerHub {
         case .primary:
             adoptAsPrimary(device, session: session, fields: fields)
         case .peer:
-            let stale = registry.register(ConnectedDevice(session: session, descriptor: device, role: .peer, connectedAt: now()))
+            let stale = registry.register(makeConnectedDevice(device, session: session, role: .peer))
             sendHandshakeReply(to: session)
             closeStaleSessions(stale)
         }
@@ -184,10 +187,20 @@ final class PeerHub {
     }
 
     private func adoptAsPrimary(_ device: DeviceDescriptor, session: SessionID, fields: [String: Any]) {
-        let stale = registry.register(ConnectedDevice(session: session, descriptor: device, role: .primary, connectedAt: now()))
+        let stale = registry.register(makeConnectedDevice(device, session: session, role: .primary))
         primary.adoptPrimary(session, handshake: fields)
         sendHandshakeReply(to: session)
         closeStaleSessions(stale)
+    }
+
+    private func makeConnectedDevice(_ device: DeviceDescriptor, session: SessionID, role: ConnectedDevice.Role) -> ConnectedDevice {
+        ConnectedDevice(
+            session: session,
+            descriptor: device,
+            role: role,
+            connectedAt: now(),
+            route: routeOf(device.targetAddress)
+        )
     }
 
     /// Sessions left behind when a device reconnected before its old socket timed out.

@@ -41,6 +41,17 @@ final class PeerHubTests: XCTestCase {
         XCTAssertEqual(f.transport.types(to: pad.id), ["macInfo"])
     }
 
+    func testEachDeviceRecordsHowItReachedTheMac() {
+        f.connect(s24)
+        f.handshake(s24, Handshake.android(id: "s24", name: "Galaxy S24", target: "127.0.0.1"))
+        f.connect(pad)
+        f.handshake(pad, Handshake.android(id: "pad7", name: "Xiaomi Pad 7", target: "10.20.30.5"))
+        f.connect(tab)
+        f.handshake(tab, Handshake.android(id: "tab", name: "Tab", target: "192.168.1.30"))
+        let routes = Dictionary(uniqueKeysWithValues: f.hub.connectedDevices.map { ($0.descriptor.name, $0.route) })
+        XCTAssertEqual(routes, ["Galaxy S24": .usb, "Xiaomi Pad 7": .vpn, "Tab": .localNetwork])
+    }
+
     func testPrimaryReconnectingLocallyReplacesItsOldSession() {
         f.connect(s24)
         f.handshake(s24, Handshake.android(id: "s24", name: "Galaxy S24"))
