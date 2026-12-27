@@ -24,7 +24,11 @@ extension WebSocketServer {
         case .passToPrimaryHandlers:
             break
         }
+        dispatchFromMainDevice(message)
+    }
 
+    /// Messages only the main device may send, over the WebSocket or (fork) Bluetooth.
+    func dispatchFromMainDevice(_ message: Message) {
         switch message.type {
         case .device, .clipboardUpdate, .findMac, .clipboardImage:
             // Handled by PeerHub above.

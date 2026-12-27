@@ -62,6 +62,8 @@ final class FindMyMacService: NSObject, DeviceCommandHandler {
     private var panel: NSPanel?
     /// Devices that asked for the current ring; each is told when it ends.
     private var requesters: Set<SessionID> = []
+    /// Fork: the main device asked over Bluetooth (it has no WebSocket session then).
+    private var bluetoothRequested = false
 
     // MARK: Device -> Mac
 
@@ -72,6 +74,18 @@ final class FindMyMacService: NSObject, DeviceCommandHandler {
                 self.requesters.insert(device.session)
                 self.startRinging(requestedBy: device.descriptor.name)
             case .findMac(ring: false):
+                self.stopRinging()
+            }
+        }
+    }
+
+    /// "Find my Mac" from the main device over the encrypted Bluetooth link.
+    func handleBluetoothRequest(ring: Bool, deviceName: String) {
+        DispatchQueue.main.async {
+            if ring {
+                self.bluetoothRequested = true
+                self.startRinging(requestedBy: deviceName)
+            } else {
                 self.stopRinging()
             }
         }
@@ -98,6 +112,10 @@ final class FindMyMacService: NSObject, DeviceCommandHandler {
             }
         }
         requesters.removeAll()
+        if bluetoothRequested, let stopped = MacToDeviceCommand.findMacStopped.message {
+            _ = WebSocketServer.shared.sendOverBluetooth(stopped)
+        }
+        bluetoothRequested = false
     }
 
     private func closePanel() {
