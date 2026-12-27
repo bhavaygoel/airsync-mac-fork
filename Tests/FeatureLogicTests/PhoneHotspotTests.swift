@@ -2,7 +2,7 @@ import XCTest
 @testable import FeatureLogic
 
 final class PhoneHotspotTests: XCTestCase {
-    private let on = PhoneHotspot.Report(on: true, addresses: ["10.198.138.1"])
+    private let on = PhoneHotspot.Report(on: true, addresses: ["10.20.30.1"])
     private let now = Date(timeIntervalSince1970: 1_000_000)
 
     func testReportReadsStateAndKeepsOnlyIPv4() {
@@ -14,14 +14,14 @@ final class PhoneHotspotTests: XCTestCase {
     }
 
     func testMacOnTheSameSubnetIsOnTheHotspot() {
-        XCTAssertTrue(PhoneHotspot.isOnHotspot(macAddresses: ["127.0.0.1", "10.198.138.15"], phoneAddresses: ["10.198.138.1"]))
-        XCTAssertFalse(PhoneHotspot.isOnHotspot(macAddresses: ["192.168.1.20"], phoneAddresses: ["10.198.138.1"]))
-        XCTAssertFalse(PhoneHotspot.isOnHotspot(macAddresses: ["10.198.138.15"], phoneAddresses: []))
+        XCTAssertTrue(PhoneHotspot.isOnHotspot(macAddresses: ["127.0.0.1", "10.20.30.15"], phoneAddresses: ["10.20.30.1"]))
+        XCTAssertFalse(PhoneHotspot.isOnHotspot(macAddresses: ["192.168.1.20"], phoneAddresses: ["10.20.30.1"]))
+        XCTAssertFalse(PhoneHotspot.isOnHotspot(macAddresses: ["10.20.30.15"], phoneAddresses: []))
     }
 
     func testJoinsAfterTheMacAskedEvenOnOtherWiFi() {
         let asked = now.addingTimeInterval(-30)
-        XCTAssertTrue(PhoneHotspot.shouldJoin(report: on, macOnHotspot: false, macHasWiFi: true, requestedAt: asked, now: now, autoJoin: false, ssid: "Bhavay's S24"))
+        XCTAssertTrue(PhoneHotspot.shouldJoin(report: on, macOnHotspot: false, macHasWiFi: true, requestedAt: asked, now: now, autoJoin: false, ssid: "My Phone"))
         let longAgo = now.addingTimeInterval(-600)
         XCTAssertFalse(PhoneHotspot.shouldJoin(report: on, macOnHotspot: false, macHasWiFi: true, requestedAt: longAgo, now: now, autoJoin: true, ssid: "S24"))
     }
@@ -40,7 +40,7 @@ final class PhoneHotspotTests: XCTestCase {
     }
 
     func testWiFiNames() {
-        XCTAssertTrue(PhoneHotspot.isValidSSID("Bhavay's S24"))
+        XCTAssertTrue(PhoneHotspot.isValidSSID("My Phone"))
         XCTAssertFalse(PhoneHotspot.isValidSSID(""))
         XCTAssertFalse(PhoneHotspot.isValidSSID(String(repeating: "a", count: 33)))
         XCTAssertFalse(PhoneHotspot.isValidSSID("bad\nname"))
