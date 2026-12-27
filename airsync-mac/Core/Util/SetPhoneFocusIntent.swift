@@ -9,7 +9,8 @@
 
 import AppIntents
 
-struct SetPhoneFocusIntent: AppIntent {
+// nonisolated: AppIntent is Sendable, so it can't be conformed to from the main actor (the target defaults to MainActor).
+nonisolated struct SetPhoneFocusIntent: AppIntent {
     static var title: LocalizedStringResource = "Set Phone Do Not Disturb"
     static var description = IntentDescription("Turns Do Not Disturb on or off on the phone connected to AirSync.")
 
@@ -29,7 +30,7 @@ struct SetPhoneFocusIntent: AppIntent {
     }
 }
 
-enum SetPhoneFocusError: Error, CustomLocalizedStringResourceConvertible {
+nonisolated enum SetPhoneFocusError: Error, CustomLocalizedStringResourceConvertible {
     case notConnected
 
     var localizedStringResource: LocalizedStringResource {
