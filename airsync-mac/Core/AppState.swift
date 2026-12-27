@@ -68,7 +68,9 @@ class AppState: ObservableObject {
         self.showInMenubar = savedShowInMenubar == nil ? true : UserDefaults.standard.bool(forKey: "showInMenubar")
 
         self.showMenubarText = UserDefaults.standard.bool(forKey: "showMenubarText")
-        self.showMenubarDeviceName = UserDefaults.standard.object(forKey: "showMenubarDeviceName") == nil ? true : UserDefaults.standard.bool(forKey: "showMenubarDeviceName")
+        // Fork: compact by default, so the item fits beside a MacBook's notch (DOCUMENTATION.md
+        // section 29). Only the defaults change; a choice saved in Settings is kept.
+        self.showMenubarDeviceName = UserDefaults.standard.object(forKey: "showMenubarDeviceName") == nil ? false : UserDefaults.standard.bool(forKey: "showMenubarDeviceName")
 
         let savedMaxLength = UserDefaults.standard.integer(forKey: "menubarTextMaxLength")
         // Values < 50 are from the old char-count era; migrate them to the new point-width default
@@ -88,7 +90,7 @@ class AppState: ObservableObject {
         self.menubarUnreadBadgeStyle = UserDefaults.standard.string(forKey: "menubarUnreadBadgeStyle") ?? "badge"
         self.menubarUnreadBadgeColor = UserDefaults.standard.string(forKey: "menubarUnreadBadgeColor") ?? "accent"
         self.showMenubarPillStroke = UserDefaults.standard.bool(forKey: "showMenubarPillStroke")
-        self.menubarNotificationStyle = UserDefaults.standard.string(forKey: "menubarNotificationStyle") ?? "both"
+        self.menubarNotificationStyle = UserDefaults.standard.string(forKey: "menubarNotificationStyle") ?? "count"
 
         // Fork: clipboard sync is the main reason to run the fork, so it starts on.
         self.isClipboardSyncEnabled = UserDefaults.standard.object(forKey: "isClipboardSyncEnabled") as? Bool ?? true
