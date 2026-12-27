@@ -133,8 +133,7 @@ class BLECentralManager: NSObject, ObservableObject {
         isManuallyDisconnected = true
         
         if let peripheral = discoveredPeripheral {
-            peripheral.delegate = nil
-            centralManager.cancelPeripheralConnection(peripheral)
+            closeLink(peripheral, clearDelegate: true)
         }
         connectionStatus = .disconnected
         connectingDeviceUUID = nil
@@ -645,8 +644,27 @@ extension BLECentralManager: CBPeripheralDelegate {
             return
         }
         if ignore { ignoredPeripherals.ignore(peripheral.identifier.uuidString, at: Date()) }
-        centralManager.cancelPeripheralConnection(peripheral)
+        closeLink(peripheral, clearDelegate: false)
     }
+
+    /// Fork: macOS may keep the radio link up after the app lets go (the system can be using it
+    /// too), and then the phone never hears that the Mac left and keeps showing "connected". So
+    /// an authenticated link first gets a sealed goodbye, and the connection is released a
+    /// moment later so the goodbye can leave.
+    private func closeLink(_ peripheral: CBPeripheral, clearDelegate: Bool) {
+        let goodbye = try? JSONSerialization.data(withJSONObject: ["type": Self.goodbyeType, "data": [String: Any]()])
+        if isAuthenticated, let goodbye, sendMessage(goodbye) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                if clearDelegate { peripheral.delegate = nil }
+                self?.centralManager.cancelPeripheralConnection(peripheral)
+            }
+        } else {
+            if clearDelegate { peripheral.delegate = nil }
+            centralManager.cancelPeripheralConnection(peripheral)
+        }
+    }
+
+    static let goodbyeType = "bleGoodbye"
 
     /// The device is the main phone (or no main phone is known yet): the link is usable.
     private func confirmDevice() {

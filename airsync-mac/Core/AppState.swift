@@ -1295,8 +1295,13 @@ class AppState: ObservableObject {
             self.status = nil
             self.currentDeviceWallpaperBase64 = nil
             
-            // Disconnect BLE
-            BLECentralManager.shared.disconnect()
+            // Fork: only the user's own disconnect ends Bluetooth. A Wi-Fi session that ended by
+            // itself leaves the standby link up so the Mac carries on over Bluetooth, and it must
+            // not mark Bluetooth as manually disconnected, which stopped auto-connect
+            // (DOCUMENTATION.md section 26).
+            if manual {
+                BLECentralManager.shared.disconnect()
+            }
             
             // Clean up Quick Share state
             if QuickShareManager.shared.transferState != .idle {
