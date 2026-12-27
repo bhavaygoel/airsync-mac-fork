@@ -124,7 +124,19 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
     
     // MARK: - Outbound Discovery
     
-    public func startDiscovery(autoTargetName: String? = nil) {
+    /// Fork: the connected main device's name, so a send goes straight to it unless the caller
+    /// asks for the device list (Option-drop, "More devices").
+    public static var connectedDeviceName: String? {
+        guard let name = AppState.shared.device?.name, !name.isEmpty else { return nil }
+        return name
+    }
+
+    /// Discovery aimed at the connected main device, if there is one.
+    public func startDiscovery() {
+        startDiscovery(autoTargetName: Self.connectedDeviceName)
+    }
+
+    public func startDiscovery(autoTargetName: String?) {
         discoveredDevices.removeAll()
         endpointsByName.removeAll()
         resetSendTarget()
@@ -387,7 +399,8 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
         showBestEndpoint(named: device.name)
 
         // Wait briefly so a stale cached record doesn't win over the live one
-        if let targetName = autoTargetDeviceName, device.name == targetName, autoTargetTask == nil {
+        if let wanted = autoTargetDeviceName, QuickShareTargetName.matches(advertised: device.name, target: wanted), autoTargetTask == nil {
+            let targetName = device.name
             print("[quickshare] Auto-targeting found device '\(device.name)', starting transfer")
             autoTargetTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
