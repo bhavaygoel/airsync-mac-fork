@@ -1524,4 +1524,6 @@ this Mac** in the call window or menu bar. The phone needs Android 13 or later a
 - **Audio:** 16 kHz mono 16-bit, 20 ms frames. Each side keeps at most 200 ms buffered.
 - **Phone:** a Shizuku user service captures `VOICE_DOWNLINK` and plays the Mac's voice as
   in-call music (a media track on the telephony output). The app does the network and encryption.
+- **Dialling:** `callDial {number}` asks the phone to call, digits with an optional `+` only.
+  The phone answers `callDialResult {ok, reason}`.
 - **Limits:** not over Bluetooth alone. The phone's own microphone stays on.

@@ -55,6 +55,7 @@ enum MessageType: String, Codable {
     case fileReply
     // fork: whether the phone is sending a call's audio (CallAudio.swift)
     case callAudioState
+    case callDialResult
 }
 
 struct Message: Codable {

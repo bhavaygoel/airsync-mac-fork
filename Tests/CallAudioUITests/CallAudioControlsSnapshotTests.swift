@@ -16,8 +16,14 @@ final class CallAudioControlsSnapshotTests: XCTestCase {
             ("call-audio-failed", .failed(.noShizuku), false),
         ]
         let folder = ProcessInfo.processInfo.environment["SNAPSHOT_OUTPUT_DIR"]
-        for (name, status, muted) in states {
-            let view = NSHostingView(rootView: CallAudioControls(status: status, isMuted: muted)
+        var views: [(String, AnyView)] = states.map { name, status, muted in
+            (name, AnyView(CallAudioControls(status: status, isMuted: muted)))
+        }
+        views.append(("call-dial", AnyView(CallDialField(number: .constant("+91 98123 45678"), error: nil))))
+        views.append(("call-dial-error", AnyView(CallDialField(
+            number: .constant("*123#"), error: "Enter a phone number: digits, with + for a country code"))))
+        for (name, content) in views {
+            let view = NSHostingView(rootView: content
                 .padding(20)
                 .frame(width: 320)
                 .background(Color(nsColor: .windowBackgroundColor)))

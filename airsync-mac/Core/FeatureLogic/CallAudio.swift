@@ -29,6 +29,16 @@ nonisolated enum CallAudio {
     static let startType = "callAudioStart"
     static let stopType = "callAudioStop"
     static let stateType = "callAudioState"
+    static let dialType = "callDial"
+
+    /// Digits with an optional leading `+`, or nil. `*` and `#` make carrier codes that can, for
+    /// example, forward your calls to someone else, so the Mac never sends them (the phone checks too).
+    static func dialNumber(_ text: String) -> String? {
+        let number = text.filter { !" ().-".contains($0) && !$0.isWhitespace }
+        let digits = number.hasPrefix("+") ? number.dropFirst() : number[...]
+        guard (3...15).contains(digits.count), digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return number
+    }
 
     enum Direction: UInt8 {
         case macToPhone = 1
@@ -213,6 +223,11 @@ nonisolated struct CallAudioPolicy {
             wanted = false
         }
         return evaluate()
+    }
+
+    /// A dialled call never started, so a later call mustn't come to the Mac on its own.
+    mutating func userStoppedWaiting() {
+        if !running { wanted = false }
     }
 
     /// The stream failed or the phone ended it; nothing restarts until the user asks again.
