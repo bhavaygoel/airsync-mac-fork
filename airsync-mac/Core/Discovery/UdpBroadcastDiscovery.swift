@@ -38,6 +38,9 @@ struct DiscoveredDevice: Identifiable, Equatable, Hashable {
 }
 
 class UdpBroadcastDiscovery: ObservableObject {
+    /// The phone's wake-up HTTP port (WakeupService on Android).
+    static let androidWakeUpPort = 8888
+
     @Published var discoveredDevices: [DiscoveredDevice] = []
     
     private var listener: NWListener?
@@ -316,7 +319,12 @@ class UdpBroadcastDiscovery: ObservableObject {
         guard type == "presence" else { return }
         
         let name = json["name"] as? String ?? "Unknown Android"
-        let port = json["port"] as? Int ?? 0
+        // The phone's presence message carries no port. Its Bonjour record names the wake-up
+        // port, so use the same one here; with 0 the reachability check before switching from
+        // Bluetooth to Wi-Fi always failed on networks where Bonjour doesn't reach, such as the
+        // phone's own hotspot.
+        let port = (json["port"] as? Int).flatMap { (1...65535).contains($0) ? $0 : nil }
+            ?? Self.androidWakeUpPort
         
         var incomingIps: Set<String> = []
         if let ipsArray = json["ips"] as? [String] {

@@ -276,34 +276,29 @@ class AppState: ObservableObject {
             let wasRegularConnection = oldValue?.isRegularConnection ?? false
 
             if isRegularConnection {
-                // Regular connection established — immediately put BLE to idle (stop scan) and reset manual disconnect flag
+                // Fork (BLEStandbyPolicy): Bluetooth stays connected as a standby while Wi-Fi works,
+                // so it is not dropped here; BLECentralManager looks for the phone if it isn't up.
                 if isBLEEnabled {
-                    print("[state] Regular connection active — stopping BLE scan")
-                    BLECentralManager.shared.stopScanning()
-                    if BLECentralManager.shared.isConnected {
-                        BLECentralManager.shared.disconnect()
-                    }
                     BLECentralManager.shared.isManuallyDisconnected = false
                 }
-                // Cancel any pending delayed BLE wake-up tasks
                 self.bleWakeUpWorkItem?.cancel()
                 self.bleWakeUpWorkItem = nil
             } else if !isRegularConnection && wasRegularConnection {
-                // Regular connection lost — schedule BLE scanning after 5 seconds to give Wi-Fi a chance to reconnect
                 self.bleWakeUpWorkItem?.cancel()
-                let workItem = DispatchWorkItem { [weak self] in
-                    guard let self = self else { return }
-                    let stillDisconnected = self.device == nil || self.device?.isBLE == true
-                    if stillDisconnected && self.isBLEEnabled && self.isBLEAutoConnectEnabled
-                        && !BLECentralManager.shared.isAuthenticated
-                        && !UserDefaults.standard.isManuallyDisconnected {
-                        print("[state] Regular connection stayed lost for 5s — resuming BLE scan to auto-connect nearby")
-                        BLECentralManager.shared.isManuallyDisconnected = false
-                        BLECentralManager.shared.startScanning()
+                self.bleWakeUpWorkItem = nil
+                if BLECentralManager.shared.isAuthenticated {
+                    // The standby link is ready: carry on over Bluetooth straight away.
+                    print("[state] Wi-Fi connection lost — switching to the Bluetooth standby link")
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.device == nil else { return }
+                        self.updateVirtualDeviceForBLE()
                     }
+                } else if self.isBLEEnabled && self.isBLEAutoConnectEnabled
+                            && !UserDefaults.standard.isManuallyDisconnected {
+                    print("[state] Wi-Fi connection lost — looking for the phone over Bluetooth")
+                    BLECentralManager.shared.isManuallyDisconnected = false
+                    BLECentralManager.shared.startScanning()
                 }
-                self.bleWakeUpWorkItem = workItem
-                DispatchQueue.main.asyncAfter(deadline: .now() + 5.0, execute: workItem)
             }
         }
     }
@@ -1982,10 +1977,10 @@ class AppState: ObservableObject {
                 self.notifications = []
             }
             // Resume scanning after BLE disconnect (unless a regular connection is already active)
-            let hasRegularConnection = self.device?.isRegularConnection ?? false
-            if isBLEEnabled && !hasRegularConnection && !BLECentralManager.shared.isManuallyDisconnected {
+            // Fork: also while Wi-Fi is up, so the standby link comes back (BLEStandbyPolicy).
+            if isBLEEnabled && !BLECentralManager.shared.isManuallyDisconnected {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
-                    if self.isBLEEnabled && !(self.device?.isRegularConnection ?? false) && !BLECentralManager.shared.isAuthenticated {
+                    if self.isBLEEnabled && !BLECentralManager.shared.isAuthenticated {
                         BLECentralManager.shared.startScanning()
                     }
                 }
