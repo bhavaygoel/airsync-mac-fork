@@ -360,6 +360,8 @@ struct SettingsFeaturesView: View {
 
                 FocusSyncSettingsRow()
 
+                PhoneHotspotSettingsRow()
+
                 HStack {
                     Label("Show in control center", systemImage: "slider.horizontal.below.rectangle")
                     Button(action: { showControlCenterInfo = true }) {

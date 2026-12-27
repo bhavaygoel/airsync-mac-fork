@@ -14,6 +14,7 @@ struct HotspotSegmentView: View {
     @ObservedObject private var server = WebSocketServer.shared
     @ObservedObject private var bluetooth = BLECentralManager.shared
     @ObservedObject private var appState = AppState.shared
+    @ObservedObject private var hotspot = PhoneHotspotMonitor.shared
 
     private var mainDevice: ConnectedDevice? {
         server.connectedDevices.first { $0.role == .primary && $0.descriptor.capabilities.contains(.hotspotTrigger) }
@@ -27,8 +28,31 @@ struct HotspotSegmentView: View {
                 Label("Hotspot", systemImage: "personalhotspot")
                     .font(.headline)
                 Spacer()
-                Button("Turn On") { send(on: true) }
-                Button("Turn Off") { send(on: false) }
+                // Fork: a real switch once the phone reports its hotspot (PhoneHotspot.swift);
+                // the two buttons stay for a phone app that doesn't report it.
+                if let isOn = hotspot.isOn {
+                    if let pending = hotspot.pending {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(pending ? "Turning on" : "Turning off")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    } else if hotspot.joining {
+                        Text("Joining")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    Toggle("", isOn: Binding(
+                        get: { hotspot.pending ?? isOn },
+                        set: { send(on: $0) }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .labelsHidden()
+                } else {
+                    Button("Turn On") { send(on: true) }
+                    Button("Turn Off") { send(on: false) }
+                }
             }
             .help("Asks \(appState.device?.name ?? "your phone") to switch its hotspot, through a routine on the phone")
             .padding(12)
@@ -38,7 +62,7 @@ struct HotspotSegmentView: View {
     }
 
     private func send(on: Bool) {
-        HotspotRequester.request(on: on, to: mainDevice)
+        hotspot.request(on: on, to: mainDevice)
     }
 }
 

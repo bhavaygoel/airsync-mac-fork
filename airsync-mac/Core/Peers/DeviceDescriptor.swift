@@ -47,6 +47,8 @@ struct DeviceCapabilities: OptionSet, Hashable {
     static let directFiles = DeviceCapabilities(rawValue: 1 << 11)
     /// Accepts the Mac's Quick Share transfers by the pairing code the Mac announces (fork).
     static let quickSharePin = DeviceCapabilities(rawValue: 1 << 12)
+    /// Reports whether its hotspot is on (fork, PhoneHotspot.swift).
+    static let hotspotState = DeviceCapabilities(rawValue: 1 << 14)
 
     /// Wire names used in the handshake's optional `capabilities` array.
     static let wireNames: [(name: String, capability: DeviceCapabilities)] = [
@@ -63,6 +65,7 @@ struct DeviceCapabilities: OptionSet, Hashable {
         ("focusSync", .focusSync),
         ("directFiles", .directFiles),
         ("quickSharePin", .quickSharePin),
+        ("hotspotState", .hotspotState),
     ]
 
     /// What a stock AirSync Android app supports. Used when a handshake lists no capabilities,
