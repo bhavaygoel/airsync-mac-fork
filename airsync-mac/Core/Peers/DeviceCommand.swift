@@ -48,6 +48,8 @@ enum MacToDeviceCommand {
     case recentPhotos(limit: Int)
     /// Ask for one photo in full, by the id from the list.
     case photo(id: String)
+    /// Turn the device's Do Not Disturb on or off (fork, FocusSync.swift).
+    case focus(on: Bool)
 
     static let findMacStoppedType = "findMacStopped"
     static let hotspotType = "hotspotRequest"
@@ -77,6 +79,10 @@ enum MacToDeviceCommand {
         case .photo(let id):
             guard RecentPhotos.isValidID(id) else { return nil }
             return try? JSONSerialization.data(withJSONObject: ["type": "photoRequest", "data": ["id": id]])
+        case .focus(let on):
+            return try? JSONSerialization.data(withJSONObject: [
+                "type": "focusRequest", "data": ["action": on ? "on" : "off"],
+            ])
         }
     }
 
@@ -88,6 +94,7 @@ enum MacToDeviceCommand {
         case .findMacStopped: return .findDevice
         case .hotspot: return .hotspotTrigger
         case .recentPhotos, .photo: return .recentPhotos
+        case .focus: return .focusSync
         }
     }
 }

@@ -49,6 +49,8 @@ enum MessageType: String, Codable {
     // fork: the phone's newest photos and one photo in full (RecentPhotos.swift)
     case recentPhotos
     case photoData
+    // fork: the phone's Do Not Disturb (FocusSync.swift)
+    case focusState
 }
 
 struct Message: Codable {
