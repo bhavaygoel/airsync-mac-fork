@@ -1510,3 +1510,13 @@ radio link up after the app lets go, so the phone never heard the Mac leave and 
 "connected": before letting go of an authenticated link, the Mac sends a sealed
 `{"type":"bleGoodbye","data":{}}` and releases the connection 0.3 s later; the phone ends its
 session, releases the link and advertises again.
+
+## 30. Phone hotspot switch and fast join (fork)
+
+**What.** The menu bar's hotspot row shows a real switch once the phone reports whether its hotspot is on, and the Mac joins the hotspot as soon as it starts instead of waiting for macOS auto-join.
+
+**Phone → Mac.** `{"type":"hotspotState","data":{"on":true,"addresses":["10.1.2.1"]}}`, sent on each change, when a Mac connects over Wi-Fi (after `macInfo`) and over Bluetooth (after the identity). The phone reads the system's sticky hotspot broadcast; it never switches the hotspot itself, which stays with the routine behind `hotspotRequest`. `addresses` are the phone's IPv4 addresses on the hotspot interface (at most four). Capability `hotspotState`. Accepted over Bluetooth.
+
+**Switch.** Without a report (older phone app) the row keeps its Turn On and Turn Off buttons. With one, it shows a switch; while waiting for the phone after a press it shows "Turning on"/"Turning off" for up to 25 s.
+
+**Joining.** `PhoneHotspot.shouldJoin` joins when the hotspot is on, the Mac isn't on it already (one of its IPv4 addresses shares a /24 with the phone's hotspot address, which needs no Location permission), a hotspot name is set in Settings, and either the Mac asked for the hotspot in the last 120 s or "Join my phone's hotspot right away" is on and the Mac's Wi-Fi isn't joined to anything. `HotspotJoiner` runs `/usr/sbin/networksetup -setairportnetwork <interface> <name>` with no password (no shell; the name is a separate argument), so macOS uses the password it saved when the user joined the hotspot once. AirSync stores no password. It retries every 3 s, up to 10 times, while the hotspot isn't visible yet, and stops when macOS refuses.

@@ -52,6 +52,10 @@ extension WebSocketServer {
             if let fields = message.data.value as? [String: Any], let on = FocusSync.phoneState(fields: fields) {
                 FocusFollower.shared.phoneChanged(on: on)
             }
+        case .hotspotState:
+            if let fields = message.data.value as? [String: Any], let report = PhoneHotspot.report(fields: fields) {
+                PhoneHotspotMonitor.shared.update(report)
+            }
         case .photoData:
             if let fields = message.data.value as? [String: Any], let result = RecentPhotos.decodePhoto(fields: fields) {
                 RecentPhotosStore.shared.receivePhoto(result)
