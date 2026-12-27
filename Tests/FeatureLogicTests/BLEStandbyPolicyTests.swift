@@ -28,4 +28,12 @@ final class BLEStandbyPolicyTests: XCTestCase {
         XCTAssertFalse(list.isIgnored("phone", at: t.addingTimeInterval(60)))
         XCTAssertFalse(list.isIgnored("pad", at: t.addingTimeInterval(11 * 60)))
     }
+
+    func testStalePairingIsRetriedAfterAMinute() {
+        var list = BLEStandbyPolicy.IgnoreList()
+        let t = Date(timeIntervalSince1970: 1000)
+        list.ignore("phone", at: t, for: BLEStandbyPolicy.stalePairingRetry)
+        XCTAssertTrue(list.isIgnored("phone", at: t.addingTimeInterval(30)))
+        XCTAssertFalse(list.isIgnored("phone", at: t.addingTimeInterval(61)))
+    }
 }
