@@ -9,6 +9,7 @@ struct BLEConstants {
     static let serviceNotifications = CBUUID(string: "a1520002\(uuidBase)")
     static let serviceMedia = CBUUID(string: "a1520003\(uuidBase)")
     static let serviceClipboard = CBUUID(string: "a1520004\(uuidBase)")
+    static let allServices = [serviceSystem, serviceNotifications, serviceMedia, serviceClipboard]
 
     // System Characteristics
     static let charProtocolVersion = CBUUID(string: "a1520101\(uuidBase)")

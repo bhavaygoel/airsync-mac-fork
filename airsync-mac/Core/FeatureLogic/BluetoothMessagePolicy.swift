@@ -37,6 +37,28 @@ enum BluetoothMessagePolicy {
         return !neverSent.contains(type)
     }
 
+    /// Fork: a message made to fit Bluetooth, or nil when it can't. A status message with the
+    /// track's artwork is usually far over the limit (the artwork alone can be 100 KB), and it
+    /// used to be dropped whole, so the phone showed "Nothing Playing" over Bluetooth. Here the
+    /// full artwork is swapped for the small copy made for Bluetooth, or left out.
+    static func fittedForBluetooth(_ message: Data) -> Data? {
+        if message.count <= maxMessageBytes { return message }
+        guard var object = (try? JSONSerialization.jsonObject(with: message)) as? [String: Any],
+              object["type"] as? String == "status",
+              var data = object["data"] as? [String: Any],
+              var music = data["music"] as? [String: Any] else { return nil }
+        let lite = music.removeValue(forKey: "albumArtLite") as? String
+        for art in [lite, nil] {
+            if let art { music["albumArt"] = art } else { music.removeValue(forKey: "albumArt") }
+            data["music"] = music
+            object["data"] = data
+            if let fitted = try? JSONSerialization.data(withJSONObject: object), fitted.count <= maxMessageBytes {
+                return fitted
+            }
+        }
+        return nil
+    }
+
     static func type(of message: Data) -> String? {
         guard let object = try? JSONSerialization.jsonObject(with: message) as? [String: Any] else { return nil }
         return object["type"] as? String
