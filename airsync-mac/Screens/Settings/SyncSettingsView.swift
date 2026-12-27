@@ -227,6 +227,17 @@ struct SyncSettingsView: View {
                         .padding()
                         .glassBoxIfAvailable(radius: 18)
 
+                        // Fork: phone features that follow the phone's own switches. These rows
+                        // sat in SettingsFeaturesView, which no settings page shows.
+                        headerSection(title: "Phone", icon: "iphone")
+                        VStack(alignment: .leading, spacing: 14) {
+                            FocusSyncSettingsRow()
+                            Divider()
+                            PhoneHotspotSettingsRow()
+                        }
+                        .padding()
+                        .glassBoxIfAvailable(radius: 18)
+
                         // 5. Remote Controls
                         headerSection(title: "Remote Controls", icon: "accessibility")
                         VStack {

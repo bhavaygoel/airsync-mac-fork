@@ -358,10 +358,6 @@ struct SettingsFeaturesView: View {
                 SettingsToggleView(name: "Send now playing status", icon: "play.circle", isOn: $appState.sendNowPlayingStatus)
                 MediaHelperHint()
 
-                FocusSyncSettingsRow()
-
-                PhoneHotspotSettingsRow()
-
                 HStack {
                     Label("Show in control center", systemImage: "slider.horizontal.below.rectangle")
                     Button(action: { showControlCenterInfo = true }) {
