@@ -1377,3 +1377,7 @@ Timeout:        30 seconds
 **Document Version:** 2.1.3
 **Last Updated:** October 23, 2025
 **Protocol Status:** Stable
+
+## 23. Walk-away lock (fork)
+
+Off by default (Settings › My Mac › Nearby). When on, the Mac reads the Bluetooth signal strength of the authenticated phone every 3 seconds. `WalkAwayDetector` (Core/FeatureLogic, tested) keeps the last 10 seconds of readings and treats the phone as away when their median is below the chosen distance (near −65 dBm, room −75, far −85) or when there has been no reading for 10 seconds. It locks after 20 seconds away, once per walk-away, and only after it has seen the phone near while the Mac was unlocked. It never unlocks the Mac. Readings come only from the authenticated phone, so a stranger's device can't affect it. If Bluetooth drops for another reason (phone Bluetooth off), the Mac locks too; that's the safe side.

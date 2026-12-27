@@ -661,7 +661,16 @@ extension BLECentralManager: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
         if let error = error {
             print("[BLE] Error reading RSSI: \(error.localizedDescription)")
+            return
         }
+        WalkAwayLock.shared.record(rssi: RSSI.intValue)
+    }
+
+    /// Asks for the connected phone's signal strength; the answer goes to the walk-away lock.
+    /// Only for an authenticated phone, so a nearby stranger can't keep the Mac unlocked or lock it.
+    func readSignalStrength() {
+        guard connectionStatus == .authenticated, let peripheral = discoveredPeripheral, peripheral.state == .connected else { return }
+        peripheral.readRSSI()
     }
     
     /// Puts packets back together and opens the sealed message. Nil until a whole message has
