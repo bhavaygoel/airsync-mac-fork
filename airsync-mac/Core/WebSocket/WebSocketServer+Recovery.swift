@@ -77,6 +77,42 @@ extension WebSocketServer {
         }
     }
 
+    /// Fork: every 10 s, a device shown as connected over Wi-Fi with no Wi-Fi session behind it
+    /// for two checks in a row is disconnected the usual way (not as the user's choice). Its
+    /// Bluetooth standby link, if up, then takes over, and otherwise the Mac scans for the phone.
+    func startOrphanCheckIfNeeded() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.orphanCheckTimer == nil else { return }
+            self.orphanCheckTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+                self?.checkForOrphanedDevice()
+            }
+        }
+    }
+
+    private func checkForOrphanedDevice() {
+        lock.lock()
+        let hasPrimary = primarySessionID != nil
+        lock.unlock()
+        let shownOverWiFi = AppState.shared.device?.isRegularConnection == true
+        guard shownOverWiFi, !hasPrimary else {
+            orphanStrikes = 0
+            return
+        }
+        orphanStrikes += 1
+        if orphanStrikes >= 2 {
+            orphanStrikes = 0
+            clearDeviceWithoutSession(reason: "no Wi-Fi session for 20 s")
+        }
+    }
+
+    func clearDeviceWithoutSession(reason: String) {
+        DispatchQueue.main.async {
+            guard AppState.shared.device?.isRegularConnection == true else { return }
+            print("[websocket] Clearing the Wi-Fi device: \(reason)")
+            AppState.shared.disconnectDevice(manual: false)
+        }
+    }
+
     /// Called when the network path becomes usable. If it was down in between and the listener has
     /// no live session, restart it even when the IP is unchanged.
     func handleNetworkAvailable() {

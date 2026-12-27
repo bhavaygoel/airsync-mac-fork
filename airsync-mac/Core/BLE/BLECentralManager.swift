@@ -673,7 +673,16 @@ extension BLECentralManager: CBPeripheralDelegate {
             if !isAuthenticated { confirmDevice() }
         case .drop:
             print("[BLE] Connected device isn't the main phone; disconnecting and skipping it for a while")
-            drop(reason: "not the main device", ignore: true)
+            identityPending = false
+            // Fork: tell the device so it stops advertising for a while. A tablet changes its
+            // Bluetooth address, so the Mac's own skip list alone can't keep it from coming back,
+            // and each round blocks the Mac from finding the phone.
+            if let notMain = try? JSONSerialization.data(withJSONObject: ["type": Self.notMainType, "data": [String: Any]()]) {
+                sendSealed(characteristicUUID: BLEConstants.charMessageWrite, message: notMain)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                self?.drop(reason: "not the main device", ignore: true)
+            }
         }
     }
 
@@ -711,6 +720,8 @@ extension BLECentralManager: CBPeripheralDelegate {
     }
 
     static let goodbyeType = "bleGoodbye"
+    /// Fork: sent to a device that passed the handshake but isn't the main phone.
+    static let notMainType = "bleNotMain"
 
     /// The device is the main phone (or no main phone is known yet): the link is usable.
     private func confirmDevice() {
