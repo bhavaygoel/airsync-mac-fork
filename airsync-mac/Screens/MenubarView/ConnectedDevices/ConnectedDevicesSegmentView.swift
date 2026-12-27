@@ -36,6 +36,9 @@ struct ConnectedDevicesSegmentView: View {
             },
             ring: { device, on in
                 _ = FindMyMacService.shared.ring(device, on: on)
+            },
+            addDevice: {
+                AddDeviceWindow.shared.show()
             }
         )
     }

@@ -52,6 +52,18 @@ struct SidebarView: View {
                 .transition(.scale)
                 .opacity(appState.device != nil ? 1 : 0.5)
 
+            // Fork: pair a second device without disconnecting this one
+            Button {
+                AddDeviceWindow.shared.show()
+            } label: {
+                Label("Connect Another Device", systemImage: "plus.circle")
+                    .font(.callout)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Show the pairing code again, for a tablet or a second phone")
+            .padding(.top, 4)
+
             Spacer()
 
         }
