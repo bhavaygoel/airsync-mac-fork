@@ -232,10 +232,19 @@ class MacInfoSyncManager: ObservableObject {
             artworkToSend = nil
         }
 
-        let reportedElapsed = info.elapsedTime ?? 0
         let isPlayingNow = info.isPlaying ?? false
+        // Fork: media-control's elapsed time was measured at its timestamp, which can be long
+        // ago, so the seek check compares where the track is now, not that old value.
+        let reportedElapsed = PlaybackClock.elapsed(
+            reported: info.elapsedTime ?? 0,
+            measuredAt: PlaybackClock.date(from: info.timestamp),
+            isPlaying: isPlayingNow,
+            rate: info.playbackRate,
+            duration: info.duration,
+            now: Date()
+        )
         let expectedElapsed = lastSentElapsed
-            + (isPlayingNow ? Date().timeIntervalSince(lastSentAt) * (info.playbackRate ?? 1.0) : 0)
+            + (isPlayingNow ? Date().timeIntervalSince(lastSentAt) * ((info.playbackRate ?? 1.0) > 0 ? (info.playbackRate ?? 1.0) : 1.0) : 0)
         let hasSought = abs(reportedElapsed - expectedElapsed) > seekThreshold
         let elapsedForSnapshot = hasSought
             ? Int(reportedElapsed)
