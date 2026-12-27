@@ -1466,3 +1466,28 @@ deleted. A new offer discards any half-received file.
 Code: `Core/Peers/DirectFiles.swift` (tested), `Core/Util/DirectFileSender.swift`,
 `QuickShareManager.handOffToAirSync()`, `QuickShareTransferSheet`. Android:
 `fork/core/files/DirectFilesProtocol.kt` (tested), `fork/files/DirectFileReceiver.kt`.
+
+## 28. Accepting the Mac's Quick Share transfers by pairing code (fork)
+
+**Why.** The phone already skips its Accept prompt for files from the paired Mac, but only when the
+sender's address matches AirSync's own Wi-Fi connection to the Mac. On Bluetooth, or when that
+address isn't known, the phone asked every time.
+
+**What.** As soon as an outgoing Quick Share connection is set up, the Mac sends its pairing code
+(the PIN it shows) to its connected devices over AirSync's encrypted connection, or over the
+encrypted Bluetooth link when no Wi-Fi session took it:
+
+```json
+{"type":"quickSharePin","data":{"pin":"0427"}}
+```
+
+The receiving phone computes the same code from its own Quick Share handshake. When the sender uses
+the paired Mac's name and its code matches one announced in the last 60 s, the transfer is accepted
+without a prompt; each code accepts one transfer. The phone waits up to 3 s for the code, because it
+can arrive just after the transfer's introduction. Devices declare `quickSharePin`. Someone nearby
+who copies the Mac's name would also need their own handshake to produce the Mac's code in that
+minute, which a 4-digit code makes a 1 in 10,000 chance per announced transfer.
+
+Code: `MacToDeviceCommand.quickSharePin`, `Core/Util/QuickSharePinAnnouncer.swift`,
+`QuickShareManager.connectionWasEstablished`. Android: `fork/core/quickshare/QuickSharePins.kt`
+(tested), `fork/quickshare/QuickSharePinHandler.kt`, `QuickShareService`.

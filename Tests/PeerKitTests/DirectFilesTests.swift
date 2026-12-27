@@ -58,3 +58,16 @@ final class DirectFilesCommandTests: XCTestCase {
         XCTAssertTrue(DeviceCapabilities.wireNames.contains { $0.name == "directFiles" })
     }
 }
+
+final class QuickSharePinCommandTests: XCTestCase {
+    func testPinCommand() throws {
+        let data = try XCTUnwrap(MacToDeviceCommand.quickSharePin("0427").message)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(object["type"] as? String, "quickSharePin")
+        XCTAssertEqual((object["data"] as? [String: Any])?["pin"] as? String, "0427")
+        XCTAssertEqual(MacToDeviceCommand.quickSharePin("0427").requiredCapability, .quickSharePin)
+        XCTAssertNil(MacToDeviceCommand.quickSharePin("12").message)
+        XCTAssertNil(MacToDeviceCommand.quickSharePin("12a4").message)
+        XCTAssertNil(MacToDeviceCommand.quickSharePin("١٢٣٤").message)
+    }
+}
