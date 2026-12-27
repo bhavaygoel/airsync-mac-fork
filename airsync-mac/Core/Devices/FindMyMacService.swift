@@ -105,9 +105,11 @@ final class FindMyMacService: NSObject, DeviceCommandHandler {
     /// and tell the devices that asked, so their Stop button turns back into Find my Mac.
     private func alarmDidStop() {
         closePanel()
-        let hub = WebSocketServer.shared.peerHub
-        for session in requesters {
-            hub.send(.findMacStopped, to: session)
+        // peerHub is implicitly unwrapped; binding it would make an Optional, so unwrap it here.
+        if let hub = WebSocketServer.shared.peerHub {
+            for session in requesters {
+                _ = hub.send(.findMacStopped, to: session)
+            }
         }
         requesters.removeAll()
         if bluetoothRequested, let stopped = MacToDeviceCommand.findMacStopped.message {
