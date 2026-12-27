@@ -50,6 +50,11 @@ enum MacToDeviceCommand {
     case photo(id: String)
     /// Turn the device's Do Not Disturb on or off (fork, FocusSync.swift).
     case focus(on: Bool)
+    /// Files over the AirSync connection (fork, DirectFiles.swift).
+    case fileOffer(DirectFiles.Offer)
+    case fileChunk(id: String, index: Int, data: Data)
+    case fileDone(id: String, sha256Hex: String)
+    case fileCancel(id: String)
 
     static let findMacStoppedType = "findMacStopped"
     static let hotspotType = "hotspotRequest"
@@ -83,6 +88,18 @@ enum MacToDeviceCommand {
             return try? JSONSerialization.data(withJSONObject: [
                 "type": "focusRequest", "data": ["action": on ? "on" : "off"],
             ])
+        case .fileOffer(let offer):
+            guard let fields = DirectFiles.offerFields(offer) else { return nil }
+            return try? JSONSerialization.data(withJSONObject: ["type": DirectFiles.offerType, "data": fields])
+        case .fileChunk(let id, let index, let data):
+            guard let fields = DirectFiles.chunkFields(id: id, index: index, data: data) else { return nil }
+            return try? JSONSerialization.data(withJSONObject: ["type": DirectFiles.chunkType, "data": fields])
+        case .fileDone(let id, let sha256Hex):
+            guard let fields = DirectFiles.doneFields(id: id, sha256Hex: sha256Hex) else { return nil }
+            return try? JSONSerialization.data(withJSONObject: ["type": DirectFiles.doneType, "data": fields])
+        case .fileCancel(let id):
+            guard DirectFiles.isValidID(id) else { return nil }
+            return try? JSONSerialization.data(withJSONObject: ["type": DirectFiles.cancelType, "data": ["id": id]])
         }
     }
 
@@ -95,6 +112,7 @@ enum MacToDeviceCommand {
         case .hotspot: return .hotspotTrigger
         case .recentPhotos, .photo: return .recentPhotos
         case .focus: return .focusSync
+        case .fileOffer, .fileChunk, .fileDone, .fileCancel: return .directFiles
         }
     }
 }

@@ -44,6 +44,10 @@ extension WebSocketServer {
             if let fields = message.data.value as? [String: Any] {
                 RecentPhotosStore.shared.receiveList(RecentPhotos.decodeList(fields: fields))
             }
+        case .fileReply:
+            if let fields = message.data.value as? [String: Any], let reply = DirectFiles.decodeReply(fields: fields) {
+                DirectFileSender.shared.handle(reply)
+            }
         case .focusState:
             if let fields = message.data.value as? [String: Any], let on = FocusSync.phoneState(fields: fields) {
                 FocusFollower.shared.phoneChanged(on: on)

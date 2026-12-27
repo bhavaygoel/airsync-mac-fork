@@ -51,6 +51,8 @@ enum MessageType: String, Codable {
     case photoData
     // fork: the phone's Do Not Disturb (FocusSync.swift)
     case focusState
+    // fork: the phone's answers while the Mac sends it a file (DirectFiles.swift)
+    case fileReply
 }
 
 struct Message: Codable {
