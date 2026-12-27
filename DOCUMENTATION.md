@@ -745,6 +745,10 @@ The Mac sends `findDevice` only to devices that list `findDevice` in their hands
 
 Mac → device: `{"type":"hotspotRequest","data":{"action":"on"|"off"}}`, sent only to a device whose handshake lists the `hotspotTrigger` capability, or over Bluetooth (section 22c). The device posts a notification whose text contains `airsynchotspot` (on) or `airsyncstophotspot` (off); a routine on the phone (Samsung Modes and Routines: "When a notification with this text appears") switches the hotspot. The app never changes the hotspot itself.
 
+### 19c. Call alerts on a tablet (fork)
+
+When the main device sends `call_event`, the Mac copies it unchanged to every clipboard peer whose handshake lists `callAlerts`. The peer may answer with `{"type":"callControlRequest","data":{"action":"accept"|"decline"|"end"}}`; the Mac passes the action to the main device as its usual `callControl`. Audio stays on the phone.
+
 ### 20. Mac Controls from the Main Device (fork)
 
 **Direction:** device → Mac, as `remoteControl` actions (main device only; peers can't send `remoteControl`)

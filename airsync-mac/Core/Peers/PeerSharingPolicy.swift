@@ -15,5 +15,18 @@ enum PeerSharingPolicy {
     static let copiedToPeers: Set<String> = ["status", "lockStatus", "macVolume", "startQuickShare"]
 
     /// Mac controls a peer may send (keys, volume, brightness, lock, Shortcuts, Mac music).
-    static let controlsFromPeers: Set<String> = ["remoteControl", "macMediaControl"]
+    static let controlsFromPeers: Set<String> = ["remoteControl", "macMediaControl", callControlRequestType]
+
+    /// The main device's call events, copied to peers that declare `callAlerts`.
+    static let callEventType = "call_event"
+
+    /// A peer's Answer, Decline or End on a call alert; the Mac passes it to the main device.
+    static let callControlRequestType = "callControlRequest"
+    static let callActions: Set<String> = ["accept", "decline", "end"]
+
+    /// The call action in a `callControlRequest`, or nil when it isn't one the Mac passes on.
+    static func callAction(fields: [String: Any]) -> String? {
+        guard let action = (fields["action"] as? String)?.lowercased(), callActions.contains(action) else { return nil }
+        return action
+    }
 }
