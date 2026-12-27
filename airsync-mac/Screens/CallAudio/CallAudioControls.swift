@@ -2,17 +2,19 @@
 //  CallAudioControls.swift
 //  airsync-mac
 //
-//  Fork: where a call's audio is, and the buttons to move and mute it. Only SwiftUI and
-//  FeatureLogic are used here, so CI can render it for pull request screenshots.
+//  Fork: where a call's audio is, and the buttons to move and mute it. Only SwiftUI is
+//  used here, so CI can render it for pull request screenshots.
 //
 
 import SwiftUI
-#if canImport(FeatureLogic)
-import FeatureLogic
-#endif
 
 struct CallAudioControls: View {
-    let status: CallAudioStatus
+    enum Status: Equatable {
+        case off, connecting, on
+        case failed(String)
+    }
+
+    let status: Status
     let isMuted: Bool
     var useMac: () -> Void = {}
     var usePhone: () -> Void = {}
@@ -38,8 +40,8 @@ struct CallAudioControls: View {
                     }
                     Button(action: usePhone) { Label("Use phone", systemImage: "iphone") }
                 }
-            case .failed(let failure):
-                Text(failure.message)
+            case .failed(let message):
+                Text(message)
                     .foregroundStyle(.red)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)

@@ -14,10 +14,19 @@ struct CallAudioSection: View {
 
     private var inCall: Bool { callEvent.state == .offhook || callEvent.state == .accepted }
 
+    private var shown: CallAudioControls.Status {
+        switch audio.status {
+        case .off: .off
+        case .connecting: .connecting
+        case .on: .on
+        case .failed(let failure): .failed(failure.message)
+        }
+    }
+
     var body: some View {
         if inCall && audio.isAvailable {
             CallAudioControls(
-                status: audio.status,
+                status: shown,
                 isMuted: audio.isMuted,
                 useMac: audio.useMac,
                 usePhone: audio.usePhone,
