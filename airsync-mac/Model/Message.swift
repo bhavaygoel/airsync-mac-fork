@@ -46,6 +46,9 @@ enum MessageType: String, Codable {
     case clipboardImage
     // fork: the Pad's Answer/Decline on a call alert, forwarded to the phone as callControl
     case callControlRequest
+    // fork: the phone's newest photos and one photo in full (RecentPhotos.swift)
+    case recentPhotos
+    case photoData
 }
 
 struct Message: Codable {
