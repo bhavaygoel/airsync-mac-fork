@@ -34,6 +34,20 @@ final class DeviceRegistry {
         return stale
     }
 
+    /// Makes `session` the only primary; the old primary becomes a peer. Returns `false` when the
+    /// session is unknown.
+    @discardableResult
+    func promote(_ session: SessionID) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard devices[session] != nil else { return false }
+        for key in devices.keys where key != session {
+            devices[key]?.role = .peer
+        }
+        devices[session]?.role = .primary
+        return true
+    }
+
     /// Stores a battery reading. Returns `false` when the session is unknown or nothing changed.
     @discardableResult
     func updateBattery(_ reading: BatteryReading, for session: SessionID) -> Bool {

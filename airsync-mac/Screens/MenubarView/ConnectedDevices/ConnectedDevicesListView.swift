@@ -13,6 +13,7 @@ struct ConnectedDeviceActions {
     var sendClipboard: (ConnectedDevice) -> Void = { _ in }
     var sendCurrentTab: (ConnectedDevice) -> Void = { _ in }
     var disconnectPeer: (ConnectedDevice) -> Void = { _ in }
+    var makeMain: (ConnectedDevice) -> Void = { _ in }
     var ring: (ConnectedDevice, _ on: Bool) -> Void = { _, _ in }
     /// Shows the pairing code again so another device can join.
     var addDevice: () -> Void = {}
@@ -105,6 +106,14 @@ struct ConnectedDeviceRow: View {
             }
 
             if device.role == .peer {
+                Button { actions.makeMain(device) } label: {
+                    Image(systemName: "star.circle")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Make \(device.descriptor.name) the main device: notifications, calls and mirroring come from it")
+                .accessibilityLabel("Make \(device.descriptor.name) the main device")
+
                 Button { actions.disconnectPeer(device) } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
@@ -125,6 +134,7 @@ struct ConnectedDeviceRow: View {
             }
             if device.role == .peer {
                 Divider()
+                Button("Make Main Device") { actions.makeMain(device) }
                 Button("Disconnect \(device.descriptor.name)") { actions.disconnectPeer(device) }
             }
         }

@@ -29,6 +29,9 @@ final class PeerHub {
     private let isLocalAddress: (String) -> Bool
     private let routeOf: (String) -> ConnectionRoute?
     private let now: () -> Date
+    /// Each session's last handshake, so a peer can become the main device later.
+    private var handshakes: [SessionID: [String: Any]] = [:]
+    private let handshakesLock = NSLock()
     /// Held strongly: the observer is a small adapter that nothing else owns.
     var observer: ConnectedDevicesObserver?
     /// Carries out commands from devices (for example "find my Mac"). Without one they are ignored.
@@ -149,6 +152,22 @@ final class PeerHub {
 
     var connectedDevices: [ConnectedDevice] { registry.all }
 
+    /// Makes a connected peer (the Pad, say) the main device: notifications, calls, mirroring and
+    /// the rest now come from it. The old main device stays connected as a clipboard peer.
+    /// Returns `false` when the session isn't a connected peer.
+    @discardableResult
+    func makePrimary(_ session: SessionID) -> Bool {
+        guard registry.device(for: session)?.role == .peer else { return false }
+        handshakesLock.lock()
+        let fields = handshakes[session]
+        handshakesLock.unlock()
+        guard let fields, registry.promote(session) else { return false }
+        logger.log("[peers] \(session) is now the main device")
+        primary.adoptPrimary(session, handshake: fields)
+        notifyObserver()
+        return true
+    }
+
     // MARK: - Handshake
 
     private func handleHandshake(_ fields: [String: Any], from session: SessionID) {
@@ -156,6 +175,10 @@ final class PeerHub {
             logger.log("[peers] Ignored a handshake without a device name from \(session)")
             return
         }
+
+        handshakesLock.lock()
+        handshakes[session] = fields
+        handshakesLock.unlock()
 
         let currentPrimary = primary.primarySession
         let outcome = HandshakeResolver.resolve(
@@ -315,6 +338,9 @@ final class PeerHub {
 
     @discardableResult
     private func removeSession(_ session: SessionID) -> ConnectedDevice? {
+        handshakesLock.lock()
+        handshakes.removeValue(forKey: session)
+        handshakesLock.unlock()
         let removed = registry.remove(session)
         if removed != nil { notifyObserver() }
         return removed
