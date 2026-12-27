@@ -44,17 +44,8 @@ class DiscoveryManager: ObservableObject {
                             print("[DiscoveryManager] Wi-Fi device connected. Stopping discovery and advertising.")
                             self.stop()
                         }
-                        // If auto-switch is enabled and BLE is active, wait 5s to ensure Wi-Fi is stable before disconnecting BLE
-                        if AppState.shared.isAutoSwitchWithBLEEnabled && BLECentralManager.shared.isAuthenticated {
-                            print("[DiscoveryManager] Connected to Wi-Fi while BLE is active. Starting 5s stability timer before disconnecting BLE...")
-                            self.wifiStabilityDisconnectBleTimer?.invalidate()
-                            self.wifiStabilityDisconnectBleTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: false) { _ in
-                                if AppState.shared.device?.isRegularConnection == true && BLECentralManager.shared.isAuthenticated {
-                                    print("[DiscoveryManager] Wi-Fi connection stayed stable for 5s! Disconnecting BLE connection...")
-                                    BLECentralManager.shared.disconnect()
-                                }
-                            }
-                        }
+                        // Fork: Bluetooth is no longer dropped once Wi-Fi is stable; it stays as a
+                        // standby link for when Wi-Fi goes away (BLEStandbyPolicy).
                     } else {
                         self.wifiStabilityDisconnectBleTimer?.invalidate()
                         self.wifiStabilityDisconnectBleTimer = nil

@@ -1393,3 +1393,46 @@ macOS gives apps no public way to read or set Focus without extra entitlements, 
 - Phone → Mac: a device that declares `focusSync` sends `{"type":"focusState","data":{"on":true}}` when its Do Not Disturb changes (Wi-Fi or Bluetooth). With "Follow my phone's Do Not Disturb" on (off by default), the Mac runs the user's shortcut "AirSync Focus On" or "AirSync Focus Off" through `/usr/bin/shortcuts run`. Only those two fixed names are run.
 - Mac → phone: the Shortcuts action "Set Phone Do Not Disturb" sends `{"type":"focusRequest","data":{"action":"on"|"off"}}`. The phone sets Do Not Disturb through its notification listener (Priority only for on, all notifications for off). Automatic Mac → phone needs a Shortcuts automation that runs when a Focus changes, where macOS offers that trigger.
 - Echoes: the Mac ignores the phone's report of a state it asked for in the last 15 seconds; the phone ignores a request for the state it's already in.
+
+## 26. Bluetooth standby and switching networks (fork)
+
+**Why.** Upstream drops Bluetooth five seconds after Wi-Fi is stable and only starts looking for the
+phone over Bluetooth about 25 seconds after Wi-Fi goes away (20 s session timeout plus a 5 s wait).
+Every failover then needs a scan, a connection and a handshake, so it is slow and often fails.
+
+**Standby link.** The Mac now keeps the Bluetooth link to the main phone while Wi-Fi works, and looks
+for the phone over Bluetooth when Wi-Fi connects without one. The phone keeps advertising while its
+socket is open (it stops only while a Mac is connected over Bluetooth) and sends its Bluetooth
+battery heartbeat every 30 s instead of 5 s while the socket is open, which stays inside the Mac's
+120 s Bluetooth watchdog. When the Wi-Fi session ends, the Mac moves to the Bluetooth link straight
+away. When the phone's first message arrives over Bluetooth while the Mac still holds a Wi-Fi
+session that has been quiet for 6 s, the Mac ends that session through the usual stale-session path
+instead of waiting for the 20 s timeout (the phone uses Bluetooth only once its socket is down).
+
+**Only the main phone (`bleIdentity`).** Every paired device has the Bluetooth key (the Pad shares
+the pairing), so a passed handshake doesn't say which device it is. After the handshake the phone
+sends, over the sealed message channel:
+
+```json
+{"type":"bleIdentity","data":{"id":"<the id from its Wi-Fi handshake>"}}
+```
+
+The Mac remembers the main device's id from the Wi-Fi handshake (`bleMainDeviceID`). Until a
+matching id arrives the link stays at `connected` and nothing it sends is used (battery, legacy
+characteristics and tunnelled messages are all ignored). A different id, a missing id, or no id
+within 10 s disconnects it and skips that peripheral for 10 minutes; this does not count as the
+user's own disconnect, so auto-connect keeps looking. With no main device known yet (never paired
+over Wi-Fi) the Mac accepts the device as before. The watchdog's disconnect is no longer treated as
+a manual one either. Older phones that don't send `bleIdentity` are dropped once the Mac knows a
+main device, so both apps update together.
+
+**Phone hotspot.** The phone's UDP presence message had no port, so the Mac stored port 0 and the
+reachability check before switching from Bluetooth to Wi-Fi always failed where Bonjour doesn't
+reach, such as when the Mac joins the phone's own hotspot. The Mac now uses the phone's wake-up port
+(8888, the same one its Bonjour record names) when the message has none, and the phone now sends
+`"port": 8888`. A wake-up request that arrives while the phone is in the middle of an automatic
+reconnect attempt (to the Mac's old address) now waits for that attempt to finish and then connects
+to the address in the request, instead of being dropped.
+
+Code: `Core/FeatureLogic/BLEStandbyPolicy.swift` (tested), `BLECentralManager`, `AppState`,
+`DiscoveryManager`, `UdpBroadcastDiscovery`, `WebSocketServer+Bluetooth/+Ping/+Handlers`.

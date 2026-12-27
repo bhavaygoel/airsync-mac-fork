@@ -51,7 +51,13 @@ class BLECentralManager: NSObject, ObservableObject {
     private var scanTimer: Timer?
     private var connectionTimer: Timer?
     private var watchdogTimer: Timer?
-    private var wifiStabilityTimer: Timer?
+    private var identityTimer: Timer?
+    private var identityPending = false
+    /// The id the device sent, once it has (nil until then). It can arrive just before the
+    /// handshake's last step is seen here.
+    private var reportedIdentity: String?? = nil
+    private var ignoredPeripherals = BLEStandbyPolicy.IgnoreList()
+    static let mainDeviceIDKey = "bleMainDeviceID"
     
     override init() {
         super.init()
@@ -61,50 +67,28 @@ class BLECentralManager: NSObject, ObservableObject {
         }
     }
     
+    /// Fork: Bluetooth stays connected as a standby while Wi-Fi works (BLEStandbyPolicy), so it
+    /// is no longer dropped when Wi-Fi connects. Instead, when a Wi-Fi device connects and no
+    /// Bluetooth link is up, the Mac starts looking for the phone so the standby link is ready.
     private func setupWifiStabilityObserver() {
         AppState.shared.$device
             .receive(on: DispatchQueue.main)
             .sink { [weak self] device in
-                guard let self = self else { return }
-                let isWifiConnected = device != nil && device?.ipAddress != "BLE" && device?.ipAddress != "Bluetooth LE"
-                
-                if isWifiConnected {
-                    if self.isConnected && self.wifiStabilityTimer == nil {
-                        print("[BLE] Wi-Fi device connected (\(device?.name ?? "")). Starting 5s stability timer before disconnecting BLE...")
-                        self.wifiStabilityTimer?.invalidate()
-                        self.wifiStabilityTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: false) { [weak self] _ in
-                            guard let self = self else { return }
-                            self.wifiStabilityTimer = nil
-                            let currentDevice = AppState.shared.device
-                            let isStillWifiConnected = currentDevice != nil && currentDevice?.ipAddress != "BLE" && currentDevice?.ipAddress != "Bluetooth LE"
-                            if isStillWifiConnected && self.isConnected {
-                                print("[BLE] Wi-Fi connection is stable after 5s. Disconnecting redundant BLE connection.")
-                                self.disconnect()
-                            } else {
-                                print("[BLE] Wi-Fi connection was lost before 5s stability check. Keeping BLE active.")
-                            }
-                        }
-                    }
-                } else {
-                    if self.wifiStabilityTimer != nil {
-                        print("[BLE] Wi-Fi disconnected during stability timer. Cancelling BLE disconnect.")
-                        self.wifiStabilityTimer?.invalidate()
-                        self.wifiStabilityTimer = nil
-                    }
+                guard let self, device?.isRegularConnection == true else { return }
+                if !self.isConnected && AppState.shared.isBLEEnabled && AppState.shared.isBLEAutoConnectEnabled
+                    && !self.isManuallyDisconnected {
+                    self.startScanning()
                 }
             }
             .store(in: &cancellables)
     }
-    
+
     func startScanning() {
         guard centralManager.state == .poweredOn else { return }
         
-        let isRegularConnection = AppState.shared.device?.ipAddress != nil && AppState.shared.device?.ipAddress != "BLE" && AppState.shared.device?.ipAddress != "Bluetooth LE"
-        guard !isRegularConnection else {
-            print("[BLE] Skip scan: Regular connection is active.")
-            return
-        }
-        
+        // Fork: scans while Wi-Fi is connected too, to set up the standby link (BLEStandbyPolicy).
+        guard !isConnected else { return }
+
         print("[BLE] Starting scan...")
         connectionStatus = .scanning
         
@@ -316,7 +300,8 @@ class BLECentralManager: NSObject, ObservableObject {
             self?.watchdogTimer?.invalidate()
             self?.watchdogTimer = Timer.scheduledTimer(withTimeInterval: 120.0, repeats: false) { [weak self] _ in
                 print("[BLE] Heartbeat timeout (120s), disconnecting...")
-                self?.disconnect()
+                // Fork: not a manual disconnect, so auto-connect tries again.
+                self?.drop(reason: "no heartbeat", ignore: false)
             }
         }
     }
@@ -353,11 +338,9 @@ extension BLECentralManager: CBCentralManagerDelegate {
             guard connectionStatus == .disconnected || connectionStatus == .scanning else { return }
             guard discoveredPeripheral == nil else { return }
 
-            let isWifiConnected = AppState.shared.device != nil && AppState.shared.device?.ipAddress != "BLE" && AppState.shared.device?.ipAddress != "Bluetooth LE"
-            if isWifiConnected {
-                print("[BLE] Regular Wi-Fi connection is active — skipping auto-connect to BLE")
-                return
-            }
+            // Fork: connects while Wi-Fi works too (standby link), but skips a device that turned
+            // out not to be the main phone (the Pad shares the pairing key).
+            if ignoredPeripherals.isIgnored(uuidStr, at: Date()) { return }
             
             let token = UserDefaults.standard.string(forKey: "bleAuthToken") ?? ""
             if token.isEmpty {
@@ -447,6 +430,10 @@ extension BLECentralManager: CBCentralManagerDelegate {
         watchdogTimer = nil
         
         print("[BLE] Disconnected: \(error?.localizedDescription ?? "clean")")
+        identityPending = false
+        reportedIdentity = nil
+        identityTimer?.invalidate()
+        identityTimer = nil
         connectionStatus = .disconnected
         connectingDeviceUUID = nil
         discoveredPeripheral = nil
@@ -532,6 +519,7 @@ extension BLECentralManager: CBPeripheralDelegate {
             return
         }
         print("[BLE] Starting encrypted handshake...")
+        reportedIdentity = nil
         let hello = secure.begin(sharedKey: key)
         sendPackets(characteristicUUID: BLEConstants.charAuthToken, message: hello)
     }
@@ -566,7 +554,7 @@ extension BLECentralManager: CBPeripheralDelegate {
             assemblers[characteristic.uuid] = assembler
             if let frame { handleAuthFrame(frame) }
         case BLEConstants.charBatteryLevel:
-            guard let message = assembleAndOpen(uuid: characteristic.uuid, data: data), let first = message.first else { return }
+            guard isAuthenticated, let message = assembleAndOpen(uuid: characteristic.uuid, data: data), let first = message.first else { return }
             let level = Int(first)
             print("[BLE] Received Android Battery: \(level)%")
             DispatchQueue.main.async {
@@ -578,17 +566,90 @@ extension BLECentralManager: CBPeripheralDelegate {
             }
         case BLEConstants.charMessageNotify:
             guard let message = assembleAndOpen(uuid: characteristic.uuid, data: data) else { return }
+            if let identity = identityReport(in: message) {
+                handleIdentity(identity)
+                return
+            }
+            // Until the device has proven it is the main phone, nothing it sends is used.
+            guard isAuthenticated else { return }
             DispatchQueue.main.async {
                 WebSocketServer.shared.handleBluetoothMessage(message)
             }
         case BLEConstants.charNotificationData, BLEConstants.charMediaState, BLEConstants.charClipboardDataNotify, BLEConstants.charDeviceName, BLEConstants.charNotificationDismissNotify, BLEConstants.charMacControl:
+            guard isAuthenticated else { return }
             handleChunkedUpdate(uuid: characteristic.uuid, data: data)
         default:
             break
         }
     }
 
+    /// The encrypted handshake passed. Every paired device has the key, so the Mac waits for the
+    /// device's id before it uses the link (BLEStandbyPolicy).
     private func didAuthenticate() {
+        let expected = UserDefaults.standard.string(forKey: Self.mainDeviceIDKey)
+        guard let expected, !expected.isEmpty else {
+            confirmDevice()
+            return
+        }
+        identityPending = true
+        if let reported = reportedIdentity {
+            evaluateIdentity(reported)
+            return
+        }
+        print("[BLE] Handshake passed; waiting for the device's id")
+        identityTimer?.invalidate()
+        identityTimer = Timer.scheduledTimer(withTimeInterval: BLEStandbyPolicy.identityTimeout, repeats: false) { [weak self] _ in
+            guard let self, self.identityPending else { return }
+            print("[BLE] The device didn't say which device it is; disconnecting")
+            self.drop(reason: "no device id", ignore: true)
+        }
+    }
+
+    private func identityReport(in message: Data) -> String?? {
+        guard let json = try? JSONSerialization.jsonObject(with: message) as? [String: Any],
+              json["type"] as? String == BLEStandbyPolicy.identityType else { return nil }
+        let fields = json["data"] as? [String: Any] ?? [:]
+        return .some(BLEStandbyPolicy.reportedID(fields: fields))
+    }
+
+    private func handleIdentity(_ reported: String?) {
+        guard !isAuthenticated else { return }
+        reportedIdentity = .some(reported)
+        if identityPending { evaluateIdentity(reported) }
+    }
+
+    private func evaluateIdentity(_ reported: String?) {
+        let expected = UserDefaults.standard.string(forKey: Self.mainDeviceIDKey)
+        switch BLEStandbyPolicy.verdict(expected: expected, reported: reported) {
+        case .keep:
+            identityPending = false
+            identityTimer?.invalidate()
+            identityTimer = nil
+            if !isAuthenticated { confirmDevice() }
+        case .drop:
+            print("[BLE] Connected device isn't the main phone; disconnecting and skipping it for a while")
+            drop(reason: "not the main device", ignore: true)
+        }
+    }
+
+    /// Disconnects without counting as the user's choice, so auto-connect looks again. With
+    /// `ignore`, this device is skipped for a while.
+    func drop(reason: String, ignore: Bool) {
+        print("[BLE] Dropping the Bluetooth link: \(reason)")
+        identityPending = false
+        reportedIdentity = nil
+        identityTimer?.invalidate()
+        identityTimer = nil
+        guard let peripheral = discoveredPeripheral else {
+            connectionStatus = .disconnected
+            return
+        }
+        if ignore { ignoredPeripherals.ignore(peripheral.identifier.uuidString, at: Date()) }
+        centralManager.cancelPeripheralConnection(peripheral)
+    }
+
+    /// The device is the main phone (or no main phone is known yet): the link is usable.
+    private func confirmDevice() {
         print("[BLE] Auth Success!")
         connectionStatus = .authenticated
         let rawName = discoveredPeripheral?.name

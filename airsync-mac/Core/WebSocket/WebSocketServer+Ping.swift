@@ -40,6 +40,22 @@ extension WebSocketServer {
         }
     }
     
+    /// Fork: ends the main device's Wi-Fi session through the usual stale-session path when it
+    /// has been quiet for `quietFor` seconds (a live one pings every few seconds). Used when the
+    /// same phone starts talking over Bluetooth, which it does only once its socket is down.
+    func expireQuietPrimarySession(quietFor: TimeInterval = 6) {
+        lock.lock()
+        guard let primary = primarySessionID,
+              Date().timeIntervalSince(lastActivity[primary] ?? .distantPast) > quietFor else {
+            lock.unlock()
+            return
+        }
+        lastActivity[primary] = .distantPast
+        lock.unlock()
+        print("[websocket] Main device moved to Bluetooth; ending its quiet Wi-Fi session")
+        performPing()
+    }
+
     /// Performs a session health check.
     /// Identifies and forcibly disconnects stale sessions that have exceeded the activity timeout.
     /// Only the *primary* session going stale triggers a full server restart. Non-primary zombie
