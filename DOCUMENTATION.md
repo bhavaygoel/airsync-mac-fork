@@ -1499,3 +1499,12 @@ left of it. Upstream's defaults (the device's name, then unread count plus recen
 the AirSync item wide. The fork's defaults are now: device name off, notifications as the unread
 count only. Music text was already off by default. Only defaults change: anything already chosen in
 Settings › Menu Bar is kept, so a Mac that saved the old values keeps them until changed there.
+
+**Handover fixes (Dec 27).** When the Wi-Fi session timed out, `AppState.disconnectDevice(manual:
+false)` still called `BLECentralManager.disconnect()`, which dropped the standby link right after
+the Mac switched to it and marked Bluetooth as manually disconnected, so auto-connect stopped until
+the user connected by hand. Now only a user's disconnect ends Bluetooth. macOS can also keep the
+radio link up after the app lets go, so the phone never heard the Mac leave and kept showing
+"connected": before letting go of an authenticated link, the Mac sends a sealed
+`{"type":"bleGoodbye","data":{}}` and releases the connection 0.3 s later; the phone ends its
+session, releases the link and advertises again.
