@@ -13,6 +13,7 @@ struct NotificationsSettingsView: View {
     @AppStorage(CallFeatureSettings.pauseMediaDuringCallsKey) private var pauseMediaDuringCalls = true
     @AppStorage(DeviceAlertSettings.lowBatteryAlertsKey) private var lowBatteryAlerts = true
     @AppStorage(NotificationPrivacy.modeKey) private var privateMode = NotificationPrivacy.defaultMode.rawValue
+    @AppStorage(PeerNotificationSettings.enabledKey) private var peerNotifications = true
 
 
 
@@ -108,6 +109,8 @@ struct NotificationsSettingsView: View {
                     MediaHelperHint()
 
                     SettingsToggleView(name: "Low battery alerts for other devices", icon: "battery.25percent", isOn: $lowBatteryAlerts)
+
+                    SettingsToggleView(name: "Notifications from other devices", icon: "ipad.and.iphone", isOn: $peerNotifications)
 
                     // Fork: codes and private apps (marked in each app's settings below)
                     VStack(alignment: .leading, spacing: 4) {

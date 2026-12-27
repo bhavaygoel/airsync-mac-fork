@@ -48,6 +48,12 @@ struct NotificationCardView: View {
                             .font(.body)
                     }
 
+                    if let source = notification.sourceDevice {
+                        Text("From \(source)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
                     if let progressMax = notification.progressMax, progressMax > 0 {
                         let progress = notification.progress ?? 0
                         let isIndeterminate = notification.progressIndeterminate ?? false

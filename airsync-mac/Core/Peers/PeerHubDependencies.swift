@@ -43,3 +43,8 @@ protocol PeerLogger: AnyObject {
 protocol ConnectedDevicesObserver: AnyObject {
     func connectedDevicesDidChange(_ devices: [ConnectedDevice])
 }
+
+/// Shows a peer's notifications on the Mac (fork). Without one, a peer's notifications are dropped.
+protocol PeerNotificationSink: AnyObject {
+    func applyPeerNotification(type: String, fields: [String: Any], from device: ConnectedDevice)
+}

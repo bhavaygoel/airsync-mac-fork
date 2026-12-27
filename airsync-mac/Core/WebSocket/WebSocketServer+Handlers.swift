@@ -246,8 +246,19 @@ extension WebSocketServer {
     }
 
     private func handleNotification(_ message: Message) {
-        if let dict = message.data.value as? [String: Any],
-           let nid = dict["id"] as? String,
+        guard let dict = message.data.value as? [String: Any],
+              let notif = makeNotification(from: dict) else { return }
+        DispatchQueue.main.async {
+            // Fork: the same message may already have come from another device
+            guard NotificationDeduplication.shared.admit(notif, source: "main") else { return }
+            AppState.shared.addNotification(notif)
+        }
+    }
+
+    /// Builds a notification from a `notification` message's fields. `id` replaces the device's
+    /// own id (fork: peers' notifications are listed under an id that names the device).
+    func makeNotification(from dict: [String: Any], id: String? = nil, sourceDevice: String? = nil) -> Notification? {
+        if let deviceNid = dict["id"] as? String,
            let title = dict["title"] as? String,
            let body = dict["body"] as? String,
            let app = dict["app"] as? String,
@@ -267,11 +278,11 @@ extension WebSocketServer {
             let progressIndeterminate = dict["progressIndeterminate"] as? Bool
             let ongoing = dict["ongoing"] as? Bool
             
-            let notif = Notification(
+            var notif = Notification(
                 title: title,
                 body: body,
                 app: app,
-                nid: nid,
+                nid: id ?? deviceNid,
                 package: package,
                 priority: priority,
                 actions: actions,
@@ -280,10 +291,10 @@ extension WebSocketServer {
                 progressIndeterminate: progressIndeterminate,
                 ongoing: ongoing
             )
-            DispatchQueue.main.async {
-                AppState.shared.addNotification(notif)
-            }
+            notif.sourceDevice = sourceDevice
+            return notif
         }
+        return nil
     }
 
     private func handleCallEvent(_ message: Message) {
