@@ -60,6 +60,17 @@ extension WebSocketServer {
             if let fields = message.data.value as? [String: Any], let result = RecentPhotos.decodePhoto(fields: fields) {
                 RecentPhotosStore.shared.receivePhoto(result)
             }
+        case .callAudioState:
+            if let fields = message.data.value as? [String: Any], let state = CallAudio.phoneState(fields: fields) {
+                DispatchQueue.main.async {
+                    CallAudioService.shared.phoneReported(on: state.on, failure: state.failure)
+                }
+            }
+        case .callDialResult:
+            if let fields = message.data.value as? [String: Any], let ok = fields["ok"] as? Bool {
+                let failure = (fields["reason"] as? String).flatMap(CallAudio.Failure.init(rawValue:))
+                DispatchQueue.main.async { CallAudioService.shared.dialResult(ok: ok, failure: failure) }
+            }
         case .callProgress:
             handleCallProgress(message)
         case .notificationActionResponse:

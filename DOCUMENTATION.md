@@ -1526,3 +1526,20 @@ session, releases the link and advertises again.
 ## 32. Track position on the phone (fork)
 
 media-control reports a track's elapsed time with the moment it measured it, which can be minutes old. The Mac now sends the position as of sending (`PlaybackClock`), stamped with the send time, and adds `sentAt`, its own clock in milliseconds. A fork phone moves the timestamp onto its own clock (receive time minus `sentAt` plus the timestamp), so a phone clock that runs ahead or behind no longer shifts the bar; an older phone reads `elapsedTime` and `timestamp` as before. The seek check that decides when to resend compares where the track is now. On the phone, the in-app player counts from the report time like the notification, the notification's own play and pause start from where its bar is, and a player that reports a rate of 0 while playing counts at normal speed.
+
+## 33. Call audio on the Mac (fork)
+
+The Mac can carry a phone call's audio. It starts when you answer on the Mac, or with **Talk on
+this Mac** in the call window or menu bar. The phone needs Android 13 or later and Shizuku.
+
+- **Request:** `callAudioStart {port, key}` goes to the main phone over its Wi-Fi session only.
+  `callAudioStop` ends it. The phone answers `callAudioState {on, reason}`.
+- **Stream:** the phone connects to the Mac's port. Each packet is `[u16 length][AES-256-GCM
+  ciphertext and tag]`, with a new 256-bit key per stream and a nonce of direction and counter.
+  The phone's first packet is `AirSync call 1`; the microphone opens only after it verifies.
+- **Audio:** 16 kHz mono 16-bit, 20 ms frames. Each side keeps at most 200 ms buffered.
+- **Phone:** a Shizuku user service captures `VOICE_DOWNLINK` and plays the Mac's voice as
+  in-call music (a media track on the telephony output). The app does the network and encryption.
+- **Dialling:** `callDial {number}` asks the phone to call, digits with an optional `+` only.
+  The phone answers `callDialResult {ok, reason}`.
+- **Limits:** not over Bluetooth alone. The phone's own microphone stays on.

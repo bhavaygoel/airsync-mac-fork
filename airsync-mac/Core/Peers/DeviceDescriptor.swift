@@ -47,6 +47,8 @@ struct DeviceCapabilities: OptionSet, Hashable {
     static let directFiles = DeviceCapabilities(rawValue: 1 << 11)
     /// Accepts the Mac's Quick Share transfers by the pairing code the Mac announces (fork).
     static let quickSharePin = DeviceCapabilities(rawValue: 1 << 12)
+    /// Carries a call's audio to the Mac (fork, CallAudio.swift).
+    static let callAudio = DeviceCapabilities(rawValue: 1 << 13)
     /// Reports whether its hotspot is on (fork, PhoneHotspot.swift).
     static let hotspotState = DeviceCapabilities(rawValue: 1 << 14)
 
@@ -65,6 +67,7 @@ struct DeviceCapabilities: OptionSet, Hashable {
         ("focusSync", .focusSync),
         ("directFiles", .directFiles),
         ("quickSharePin", .quickSharePin),
+        ("callAudio", .callAudio),
         ("hotspotState", .hotspotState),
     ]
 
