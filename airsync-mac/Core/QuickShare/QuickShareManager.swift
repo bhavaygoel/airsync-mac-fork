@@ -131,7 +131,12 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
         return name
     }
 
-    public func startDiscovery(autoTargetName: String? = QuickShareManager.connectedDeviceName) {
+    /// Discovery aimed at the connected main device, if there is one.
+    public func startDiscovery() {
+        startDiscovery(autoTargetName: Self.connectedDeviceName)
+    }
+
+    public func startDiscovery(autoTargetName: String?) {
         discoveredDevices.removeAll()
         endpointsByName.removeAll()
         resetSendTarget()
