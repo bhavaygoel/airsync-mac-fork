@@ -104,4 +104,14 @@ final class CallAudioTests: XCTestCase {
         XCTAssertEqual(policy.callChanged(to: .talking), .nothing)
         XCTAssertEqual(policy.userWantsMac(), .start)
     }
+
+    func testMeterTellsNothingSilenceAndSoundApart() {
+        var meter = CallAudioMeter()
+        XCTAssertEqual(meter.take(), "nothing")
+        meter.add(Data(count: CallAudio.frameBytes * 50))
+        XCTAssertEqual(meter.take(), "1.0 s, silent")
+        meter.add([Int16](repeating: -16384, count: CallAudio.sampleRate / 2))
+        XCTAssertEqual(meter.take(), "0.5 s, peak -6 dB")
+        XCTAssertEqual(meter.take(), "nothing")
+    }
 }

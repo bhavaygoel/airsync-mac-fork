@@ -182,6 +182,38 @@ nonisolated struct CallAudioPlayout {
     }
 }
 
+/// Counts a stretch of 16-bit audio for the log: how much passed and how loud it got. It keeps no
+/// audio, so "nothing arrived", "silence arrived" and "sound arrived" can be told apart.
+nonisolated struct CallAudioMeter {
+    private var samples = 0
+    private var peak = 0
+
+    mutating func add(_ values: [Int16]) {
+        samples += values.count
+        for value in values { peak = max(peak, abs(Int(value))) }
+    }
+
+    /// 16-bit little-endian audio, as it travels.
+    mutating func add(_ data: Data) {
+        var index = data.startIndex
+        while index + 1 < data.endIndex {
+            let value = Int16(bitPattern: UInt16(data[index]) | UInt16(data[index + 1]) << 8)
+            peak = max(peak, abs(Int(value)))
+            samples += 1
+            index += 2
+        }
+    }
+
+    /// What has passed since the last call, such as "2.0 s, peak -12 dB".
+    mutating func take() -> String {
+        defer { self = CallAudioMeter() }
+        guard samples > 0 else { return "nothing" }
+        let tenths = samples * 10 / CallAudio.sampleRate
+        let level = peak == 0 ? "silent" : "peak \(Int((20 * log10(Double(peak) / 32768)).rounded())) dB"
+        return "\(tenths / 10).\(tenths % 10) s, \(level)"
+    }
+}
+
 /// When the Mac should carry the call's audio: the user asked for it (by answering on the Mac, or
 /// with the button) and the phone is in the call.
 nonisolated struct CallAudioPolicy {

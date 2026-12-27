@@ -16,6 +16,10 @@ nonisolated final class CallAudioEngine: @unchecked Sendable {
     // Guarded by `lock`.
     private var playout = CallAudioPlayout()
     private var muted = false
+    private var fromPhone = CallAudioMeter()
+    private var toSpeaker = CallAudioMeter()
+    private var fromMic = CallAudioMeter()
+    private var restarts = 0
     // Used on the input tap's thread only.
     private var framer = CallAudioFramer()
 
@@ -29,7 +33,21 @@ nonisolated final class CallAudioEngine: @unchecked Sendable {
 
     /// The caller's voice, 16 kHz mono 16-bit.
     func play(_ frame: Data) {
-        lock.withLock { playout.write(frame) }
+        lock.withLock {
+            fromPhone.add(frame)
+            playout.write(frame)
+        }
+    }
+
+    /// One log line about the audio since the last one.
+    func report() -> String {
+        let output = engine.outputNode.outputFormat(forBus: 0)
+        let running = engine.isRunning
+        return lock.withLock {
+            "from phone: \(fromPhone.take()); to speaker: \(toSpeaker.take()); from mic: \(fromMic.take()); " +
+                "engine running: \(running), output \(Int(output.sampleRate)) Hz \(output.channelCount) ch, " +
+                "restarts: \(restarts)"
+        }
     }
 
     /// Opens the microphone; `onFrame` gets it in whole 20 ms frames.
@@ -41,9 +59,16 @@ nonisolated final class CallAudioEngine: @unchecked Sendable {
         deviceChanges = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
         ) { [weak self] _ in
-            guard let self else { return }
+            // Turning voice processing on can post this while the engine is still running;
+            // restarting then would cut the audio for nothing.
+            guard let self, !self.engine.isRunning else { return }
             self.disconnect()
-            try? self.connect()
+            self.lock.withLock { self.restarts += 1 }
+            do {
+                try self.connect()
+            } catch {
+                print("[call-audio] The Mac's audio didn't restart: \(error)")
+            }
         }
     }
 
@@ -96,7 +121,11 @@ nonisolated final class CallAudioEngine: @unchecked Sendable {
     }
 
     private func nextSamples(_ count: Int) -> [Int16] {
-        lock.withLock { playout.read(count) }
+        lock.withLock {
+            let samples = playout.read(count)
+            toSpeaker.add(samples)
+            return samples
+        }
     }
 
     /// Voice processing can report several input channels; the first carries the voice.
@@ -123,7 +152,10 @@ nonisolated final class CallAudioEngine: @unchecked Sendable {
         }
         guard error == nil, output.frameLength > 0, let samples = output.int16ChannelData?[0] else { return }
 
-        let isMuted = lock.withLock { muted }
+        let isMuted = lock.withLock {
+            fromMic.add(Array(UnsafeBufferPointer(start: samples, count: Int(output.frameLength))))
+            return muted
+        }
         let bytes = Int(output.frameLength) * 2
         let data = isMuted ? Data(count: bytes) : Data(bytes: samples, count: bytes)
         if let onFrame { framer.append(data).forEach(onFrame) }
