@@ -303,9 +303,12 @@ public class InboundNearbyConnection: NearbyConnection{
 		currentState = .receivedPairedKeyResult
 	}
 	
-	private func makeFileDestinationURL(_ initialDest:URL) -> URL{
+	/// - Parameter reserved: paths already chosen for other files in this transfer, which don't
+	///   exist on disk yet. Two files with the same name must not write into one file.
+	private func makeFileDestinationURL(_ initialDest:URL, reserved:Set<String> = []) -> URL{
 		var dest=initialDest
-		if FileManager.default.fileExists(atPath: dest.path){
+		func taken(_ path:String) -> Bool { reserved.contains(path) || FileManager.default.fileExists(atPath: path) }
+		if taken(dest.path){
 			var counter=1
 			var path:String
 			let ext=dest.pathExtension
@@ -316,7 +319,7 @@ public class InboundNearbyConnection: NearbyConnection{
 					path+=".\(ext)"
 				}
 				counter+=1
-			}while FileManager.default.fileExists(atPath: path)
+			}while taken(path)
 			dest=URL(fileURLWithPath: path)
 		}
 		return dest
@@ -327,9 +330,16 @@ public class InboundNearbyConnection: NearbyConnection{
 		currentState = .waitingForUserConsent
 		if frame.v1.introduction.fileMetadata.count>0 && frame.v1.introduction.textMetadata.isEmpty{
 			let downloadsDirectory=(try FileManager.default.url(for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: true)).resolvingSymlinksInPath()
+			var reservedPaths=Set<String>()
 			for file in frame.v1.introduction.fileMetadata{
-				let dest=makeFileDestinationURL(downloadsDirectory.appendingPathComponent(file.name))
-				let info=InternalFileInfo(meta: FileMetadata(name: file.name, size: file.size, mimeType: file.mimeType),
+				// The sender picks the name, so reduce it to a plain file name inside Downloads.
+				let safeName=ReceivedFileName.safe(file.name)
+				let dest=makeFileDestinationURL(downloadsDirectory.appendingPathComponent(safeName, isDirectory: false), reserved: reservedPaths)
+				reservedPaths.insert(dest.path)
+				guard dest.deletingLastPathComponent().standardizedFileURL.path==downloadsDirectory.standardizedFileURL.path else {
+					throw NearbyError.protocolError("Refused a file name that leaves Downloads")
+				}
+				let info=InternalFileInfo(meta: FileMetadata(name: safeName, size: file.size, mimeType: file.mimeType),
 										  payloadID: file.payloadID,
 										  destinationURL: dest)
 				transferredFiles[file.payloadID]=info

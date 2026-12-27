@@ -725,7 +725,7 @@ With **Settings › Sync › Sync over USB cable** on, the Mac runs `adb -s <ser
 
 ### 19. Find Device and Find Mac (fork)
 
-**Direction:** Mac → device (`findDevice`), device → Mac (`findMac`)
+**Direction:** Mac → device (`findDevice`, `findMacStopped`), device → Mac (`findMac`)
 
 **Purpose:** Ring a lost device, or the Mac, at full volume.
 
@@ -734,9 +734,10 @@ With **Settings › Sync › Sync over USB cable** on, the Mac runs `adb -s <ser
 {"type": "findDevice", "data": {"action": "stop"}}
 {"type": "findMac", "data": {"action": "start"}}
 {"type": "findMac", "data": {"action": "stop"}}
+{"type": "findMacStopped", "data": {}}
 ```
 
-The Mac sends `findDevice` only to devices that list `findDevice` in their handshake `capabilities`; such a device should ring even when silent and stop on `stop` or when the user dismisses it. On `findMac` with `start` the Mac unmutes, raises its volume to at least 75%, loops an alert sound and shows a Stop window; it stops on `stop`, on Stop, or after 60 seconds, and then restores the previous volume and mute state. Any connected device (primary or peer) may send `findMac`.
+The Mac sends `findDevice` only to devices that list `findDevice` in their handshake `capabilities`; such a device should ring even when silent and stop on `stop` or when the user dismisses it. On `findMac` with `start` the Mac unmutes, raises its volume to at least 75%, loops an alert sound and shows a Stop window; it stops on `stop`, on Stop, or after 60 seconds, and then restores the previous volume and mute state. Any connected device (primary or peer) may send `findMac`. When a ring ends, however it ended, the Mac sends `findMacStopped` to each device that asked for it, so the device can stop offering Stop; devices that don't know the message ignore it.
 
 ---
 
