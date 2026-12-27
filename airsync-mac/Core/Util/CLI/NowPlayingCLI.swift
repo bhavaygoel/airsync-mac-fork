@@ -257,6 +257,8 @@ class NowPlayingCLI {
     func play() { runCommand("play") }
     func pause() { runCommand("pause") }
     func toggle() { runCommand("toggle-play-pause") }
+    /// Fork: whether the media-control tool is installed, so controls can go through it.
+    var canControl: Bool { resolveBinaryPath() != nil }
     func next() { runCommand("next-track") }
     func previous() { runCommand("previous-track") }
     func stop() { runCommand("stop") }

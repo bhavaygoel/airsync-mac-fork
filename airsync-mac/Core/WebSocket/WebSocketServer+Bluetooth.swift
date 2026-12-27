@@ -25,6 +25,8 @@ extension WebSocketServer {
             print("[ble] Ignored a Bluetooth message the Mac doesn't take over Bluetooth")
             return
         }
+        // The type alone, never the contents, so the log shows what arrived over Bluetooth.
+        print("[ble] Message from the phone: \(message.type.rawValue)")
         // The phone sends over Bluetooth only when its Wi-Fi socket is down, so a quiet Wi-Fi
         // session is gone: end it now rather than after the full timeout.
         expireQuietPrimarySession()

@@ -619,9 +619,24 @@ extension WebSocketServer {
                 if let value = dict["value"] as? Int {
                     MacRemoteManager.shared.setVolume(value)
                 }
-            case "media_play_pause": MacRemoteManager.shared.simulateMediaKey(.playPause)
-            case "media_next": MacRemoteManager.shared.simulateMediaKey(.next)
-            case "media_prev": MacRemoteManager.shared.simulateMediaKey(.previous)
+            // Fork: the phone's player buttons. A simulated media key needs the Accessibility
+            // permission, which a self-compiled app loses on each rebuild, and then nothing
+            // happens. media-control (already used for now playing) needs no permission.
+            case "media_play_pause", "media_next", "media_prev":
+                print("[remote] \(action) from the phone")
+                if NowPlayingCLI.shared.canControl {
+                    switch action {
+                    case "media_next": NowPlayingCLI.shared.next()
+                    case "media_prev": NowPlayingCLI.shared.previous()
+                    default: NowPlayingCLI.shared.toggle()
+                    }
+                } else {
+                    switch action {
+                    case "media_next": MacRemoteManager.shared.simulateMediaKey(.next)
+                    case "media_prev": MacRemoteManager.shared.simulateMediaKey(.previous)
+                    default: MacRemoteManager.shared.simulateMediaKey(.playPause)
+                    }
+                }
             case "mouse_move":
                 // Whole-number deltas (e.g. 3.0 sent as 3) decode as Int, so read them as NSNumber.
                 if let dx = (dict["dx"] as? NSNumber)?.doubleValue, let dy = (dict["dy"] as? NSNumber)?.doubleValue {
