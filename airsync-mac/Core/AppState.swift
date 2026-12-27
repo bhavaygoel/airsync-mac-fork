@@ -1366,8 +1366,16 @@ class AppState: ObservableObject {
         }
     }
 
-    func addNotification(_ notif: Notification) {
+    func addNotification(_ incoming: Notification) {
         DispatchQueue.main.async {
+            // Fork: codes and apps marked private stay off the screen until the user looks
+            var notif = incoming
+            let visibility = NotificationPrivacy.visibility(
+                package: notif.package, title: notif.title, body: notif.body,
+                privateApps: Set(UserDefaults.standard.stringArray(forKey: NotificationPrivacy.privateAppsKey) ?? []),
+                mode: NotificationPrivacy.mode(from: UserDefaults.standard.string(forKey: NotificationPrivacy.modeKey))
+            )
+            notif.isPrivate = visibility == .normal ? nil : true
             var contentChanged = true
             withAnimation {
                 if let idx = self.notifications.firstIndex(where: { $0.nid == notif.nid }) {
@@ -1382,19 +1390,22 @@ class AppState: ObservableObject {
                 VerificationCodeClipboard.copyCodeIfPresent(title: notif.title, body: notif.body, into: self)
             }
             let isAppSilentOnMac = UserDefaults.standard.appSilentNotifications[notif.package] ?? false
+            if visibility == .suppressed { return }
             if notif.priority != "silent" && !isAppSilentOnMac && contentChanged {
                 var appIcon: NSImage? = nil
                 if let iconPath = self.androidApps[notif.package]?.iconUrl {
                     appIcon = NSImage(contentsOfFile: iconPath)
                 }
+                let hidden = visibility == .hidden
                 self.postNativeNotification(
                     id: notif.nid,
                     appName: notif.app,
-                    title: notif.title,
-                    body: notif.body,
+                    title: hidden ? notif.app : notif.title,
+                    body: hidden ? NotificationPrivacy.hiddenBannerBody : notif.body,
                     appIcon: appIcon,
                     package: notif.package,
-                    actions: notif.actions
+                    // A reply box or buttons could show the conversation; leave them out
+                    actions: hidden ? [] : notif.actions
                 )
             }
         }
