@@ -145,7 +145,12 @@ extension WebSocketServer {
             let deviceId = dict["id"] as? String ?? ""
             // Fork: the main phone's id, so the Mac joins only this phone over Bluetooth
             // (BLEStandbyPolicy). Every paired device shares the Bluetooth key.
-            if !deviceId.isEmpty, BLEStandbyPolicy.reportedID(fields: ["id": deviceId]) != nil {
+            // Only a phone (it lists calls, or lists nothing like a stock app) becomes the
+            // Bluetooth main device, so a tablet that was main for a while can't lock the phone
+            // out of Bluetooth.
+            let listed = dict["capabilities"] as? [String]
+            let isPhone = listed == nil || listed?.contains("calls") == true
+            if isPhone, !deviceId.isEmpty, BLEStandbyPolicy.reportedID(fields: ["id": deviceId]) != nil {
                 UserDefaults.standard.set(deviceId, forKey: BLECentralManager.mainDeviceIDKey)
             }
 

@@ -66,6 +66,9 @@ class WebSocketServer: ObservableObject {
     internal var startRetryWorkItem: DispatchWorkItem?
     internal var networkWasDown = false
     internal var wakeObserver: NSObjectProtocol?
+    /// Fork: finds a Wi-Fi device the app still shows after its session is gone (Recovery).
+    internal var orphanCheckTimer: Timer?
+    internal var orphanStrikes = 0
     internal var networkMonitorTimer: Timer?
     internal var networkPathMonitor: NWPathMonitor?
     internal let networkMonitorQueue = DispatchQueue(label: "com.airsync.networkmonitor", qos: .utility)
@@ -104,6 +107,7 @@ class WebSocketServer: ObservableObject {
         shouldRun = true
         lock.unlock()
         observeWakeIfNeeded()
+        startOrphanCheckIfNeeded()
 
         DispatchQueue.main.async {
             AppState.shared.webSocketStatus = .starting
@@ -199,6 +203,9 @@ class WebSocketServer: ObservableObject {
 
     func stop() {
         lock.lock()
+        // Fork: a restart drops every session without the usual disconnect callback, so a device
+        // shown over Wi-Fi would stay on screen ("Looking for…") with nothing behind it.
+        let hadPrimary = primarySessionID != nil
         shouldRun = false
         startRetryWorkItem?.cancel()
         startRetryWorkItem = nil
@@ -211,6 +218,7 @@ class WebSocketServer: ObservableObject {
         peerHub.reset()
         DispatchQueue.main.async { AppState.shared.webSocketStatus = .stopped }
         stopNetworkMonitoring()
+        if hadPrimary { clearDeviceWithoutSession(reason: "server stopped") }
     }
 
     /// Configures WebSocket routes and event callbacks.
