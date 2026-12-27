@@ -1094,6 +1094,7 @@ class AppState: ObservableObject {
         }
 
         CallAudioPauseService.shared.handle(callEvent)
+        CallAudioService.shared.callChanged(callEvent)
 
         // Check if this event already exists (update) or is new (insert)
         if let existingIndex = self.callEvents.firstIndex(where: { $0.eventId == callEvent.eventId }) {
@@ -1235,6 +1236,8 @@ class AppState: ObservableObject {
     }
 
     func sendCallAction(_ eventId: String, action: String) {
+        // Fork: answering here brings the call's audio here
+        if action == "accept" { CallAudioService.shared.answeredOnMac() }
         WebSocketServer.shared.sendCallAction(eventId: eventId, action: action)
     }
 
@@ -1277,6 +1280,7 @@ class AppState: ObservableObject {
     func disconnectDevice(manual: Bool = false) {
         DispatchQueue.main.async {
             CallAudioPauseService.shared.phoneDisconnected()
+            CallAudioService.shared.connectionLost()
             if manual {
                 UserDefaults.standard.isManuallyDisconnected = true
                 WebSocketServer.shared.sendDisconnectRequest()

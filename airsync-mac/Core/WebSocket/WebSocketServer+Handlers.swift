@@ -56,6 +56,12 @@ extension WebSocketServer {
             if let fields = message.data.value as? [String: Any], let result = RecentPhotos.decodePhoto(fields: fields) {
                 RecentPhotosStore.shared.receivePhoto(result)
             }
+        case .callAudioState:
+            if let fields = message.data.value as? [String: Any], let state = CallAudio.phoneState(fields: fields) {
+                DispatchQueue.main.async {
+                    CallAudioService.shared.phoneReported(on: state.on, failure: state.failure)
+                }
+            }
         case .callProgress:
             handleCallProgress(message)
         case .notificationActionResponse:

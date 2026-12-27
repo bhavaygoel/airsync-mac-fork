@@ -28,7 +28,7 @@ class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
             
             if response.actionIdentifier == "ACCEPT_CALL" {
                 print("[notification-delegate] User accepted call: \(eventId)")
-                WebSocketServer.shared.sendCallAction(eventId: eventId, action: "accept")
+                AppState.shared.sendCallAction(eventId, action: "accept")
             } else if response.actionIdentifier == "DECLINE_CALL" {
                 print("[notification-delegate] User declined call: \(eventId)")
                 WebSocketServer.shared.sendCallAction(eventId: eventId, action: "decline")

@@ -1510,3 +1510,18 @@ radio link up after the app lets go, so the phone never heard the Mac leave and 
 "connected": before letting go of an authenticated link, the Mac sends a sealed
 `{"type":"bleGoodbye","data":{}}` and releases the connection 0.3 s later; the phone ends its
 session, releases the link and advertises again.
+
+## 30. Call audio on the Mac (fork)
+
+The Mac can carry a phone call's audio. It starts when you answer on the Mac, or with **Talk on
+this Mac** in the call window or menu bar. The phone needs Android 13 or later and Shizuku.
+
+- **Request:** `callAudioStart {port, key}` goes to the main phone over its Wi-Fi session only.
+  `callAudioStop` ends it. The phone answers `callAudioState {on, reason}`.
+- **Stream:** the phone connects to the Mac's port. Each packet is `[u16 length][AES-256-GCM
+  ciphertext and tag]`, with a new 256-bit key per stream and a nonce of direction and counter.
+  The phone's first packet is `AirSync call 1`; the microphone opens only after it verifies.
+- **Audio:** 16 kHz mono 16-bit, 20 ms frames. Each side keeps at most 200 ms buffered.
+- **Phone:** a Shizuku user service captures `VOICE_DOWNLINK` and plays the Mac's voice as
+  in-call music (a media track on the telephony output). The app does the network and encryption.
+- **Limits:** not over Bluetooth alone. The phone's own microphone stays on.

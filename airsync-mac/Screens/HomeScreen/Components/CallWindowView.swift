@@ -174,6 +174,8 @@ struct CallWindowView: View {
                     .padding(.top, 8)
                 }
 
+                CallAudioSection(callEvent: callEvent)
+
             }
             .padding(24)
         }
