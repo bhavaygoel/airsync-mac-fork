@@ -43,6 +43,8 @@ struct DeviceCapabilities: OptionSet, Hashable {
     static let recentPhotos = DeviceCapabilities(rawValue: 1 << 9)
     /// Reports its Do Not Disturb and sets it when the Mac asks (fork).
     static let focusSync = DeviceCapabilities(rawValue: 1 << 10)
+    /// Takes files sent over the AirSync connection (fork, DirectFiles.swift).
+    static let directFiles = DeviceCapabilities(rawValue: 1 << 11)
 
     /// Wire names used in the handshake's optional `capabilities` array.
     static let wireNames: [(name: String, capability: DeviceCapabilities)] = [
@@ -57,6 +59,7 @@ struct DeviceCapabilities: OptionSet, Hashable {
         ("callAlerts", .callAlerts),
         ("recentPhotos", .recentPhotos),
         ("focusSync", .focusSync),
+        ("directFiles", .directFiles),
     ]
 
     /// What a stock AirSync Android app supports. Used when a handshake lists no capabilities,

@@ -6,6 +6,9 @@ import Foundation
 struct QuickShareTransferSheet: View {
     @ObservedObject var manager = QuickShareManager.shared
     @ObservedObject var appState = AppState.shared
+    @ObservedObject var directSender = DirectFileSender.shared
+    /// Fork: how long Quick Share may look for the phone before the files go over AirSync.
+    private static let airSyncFallbackDelay: UInt64 = 8_000_000_000
     
     var body: some View {
         ZStack {
@@ -14,7 +17,9 @@ struct QuickShareTransferSheet: View {
             
             VStack(spacing: 20) {
 
-                if manager.transferState == .discovering {
+                if directSender.state != .idle {
+                    directSendView
+                } else if manager.transferState == .discovering {
                     VStack(alignment: .leading, spacing: 10) {
                         if let targetName = manager.autoTargetDeviceName {
                             // Special Auto-Targeting UI for Menubar/Drop
@@ -32,7 +37,21 @@ struct QuickShareTransferSheet: View {
                                         .controlSize(.small)
                                 }
                                 
+                                if directSender.isAvailable {
+                                    // Fork: Quick Share can't always see the phone (on its own
+                                    // hotspot, say); the AirSync connection can carry the files.
+                                    Text("Not found yet? The files can go over the AirSync connection instead.")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+
                                 HStack(spacing: 12) {
+                                    if directSender.isAvailable {
+                                        GlassButtonView(label: "Send over AirSync", size: .regular, primary: true) {
+                                            sendOverAirSync()
+                                        }
+                                    }
                                     GlassButtonView(label: Localizer.shared.text("quickshare.more_devices"), size: .regular) {
                                         manager.autoTargetDeviceName = nil
                                     }
@@ -42,6 +61,13 @@ struct QuickShareTransferSheet: View {
                                         appState.showingQuickShareTransfer = false
                                     }
                                 }
+                            }
+                            .task(id: targetName) {
+                                // Fork: if Quick Share still hasn't found the phone, send over AirSync.
+                                try? await Task.sleep(nanoseconds: Self.airSyncFallbackDelay)
+                                guard !Task.isCancelled, manager.transferState == .discovering,
+                                      manager.autoTargetDeviceName == targetName, directSender.isAvailable else { return }
+                                sendOverAirSync()
                             }
                             // .frame(minHeight: 150)
                         } else {
@@ -74,6 +100,56 @@ struct QuickShareTransferSheet: View {
 
         .frame(minWidth: 350)
         .animation(.default, value: manager.transferState)
+    }
+
+    private func sendOverAirSync() {
+        let urls = manager.handOffToAirSync()
+        if !directSender.send(urls: urls) {
+            appState.showingQuickShareTransfer = false
+        }
+    }
+
+    /// Fork: progress and result of sending over the AirSync connection.
+    private var directSendView: some View {
+        VStack(spacing: 12) {
+            switch directSender.state {
+            case .sending(let name, let number, let count, let progress):
+                Text(count > 1 ? "Sending over AirSync (\(number) of \(count))" : "Sending over AirSync")
+                    .font(.headline)
+                Text(name)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                ProgressView(value: progress)
+                GlassButtonView(label: Localizer.shared.text("quickshare.cancel"), size: .regular) {
+                    directSender.cancel()
+                    appState.showingQuickShareTransfer = false
+                }
+            case .sent(let count):
+                Label(count == 1 ? "Sent to your phone's Downloads" : "Sent \(count) files to your phone's Downloads",
+                      systemImage: "checkmark.circle.fill")
+                    .font(.headline)
+                closeButton
+            case .failed(let message):
+                Label("Not sent", systemImage: "exclamationmark.triangle.fill")
+                    .font(.headline)
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                closeButton
+            case .idle:
+                EmptyView()
+            }
+        }
+    }
+
+    private var closeButton: some View {
+        GlassButtonView(label: "Done", size: .regular, primary: true) {
+            directSender.dismiss()
+            appState.showingQuickShareTransfer = false
+        }
     }
 
     private var transferStatusView: some View {
