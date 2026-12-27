@@ -12,8 +12,10 @@ extension WebSocketServer {
     /// Sends a message the Mac built over Bluetooth, if the link is up and the message fits.
     func sendOverBluetooth(_ json: Data) -> Bool {
         let bluetooth = BLECentralManager.shared
-        guard bluetooth.supportsMessages, BluetoothMessagePolicy.maySend(json) else { return false }
-        return bluetooth.sendMessage(json)
+        guard bluetooth.supportsMessages,
+              let fitted = BluetoothMessagePolicy.fittedForBluetooth(json),
+              BluetoothMessagePolicy.maySend(fitted) else { return false }
+        return bluetooth.sendMessage(fitted)
     }
 
     /// A message from the phone that arrived over the encrypted Bluetooth link.

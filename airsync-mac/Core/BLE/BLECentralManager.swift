@@ -395,7 +395,7 @@ extension BLECentralManager: CBCentralManagerDelegate {
         print("[BLE] Connected to \(name), Max Write Length: \(maxWrite)")
         connectionStatus = .connected
         peripheral.delegate = self
-        peripheral.discoverServices([BLEConstants.serviceSystem, BLEConstants.serviceNotifications, BLEConstants.serviceMedia, BLEConstants.serviceClipboard])
+        peripheral.discoverServices(BLEConstants.allServices)
         
         resetWatchdog()
     }
@@ -733,8 +733,24 @@ extension BLECentralManager: CBPeripheralDelegate {
         drainPendingWrites()
     }
     
+    /// Fork: the phone changed its list of services (Android does this when any app adds or
+    /// removes one, and when the phone rebuilds its server). The characteristics held for those
+    /// services stop working, so messages were lost both ways while the link still looked
+    /// connected. Here the services are found again and subscribed to again. The encrypted
+    /// session stays as it is, so there is no second handshake.
     func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
+        let ours = Set(BLEConstants.allServices)
+        let changed = Set(invalidatedServices.map(\.uuid)).intersection(ours)
         print("[BLE] Services invalidated: \(invalidatedServices.map { $0.uuid.uuidString })")
+        guard !changed.isEmpty, peripheral === discoveredPeripheral, peripheral.state == .connected else { return }
+        characteristics = characteristics.filter { _, char in
+            guard let service = char.service else { return false }
+            return !changed.contains(service.uuid)
+        }
+        requestedServices.subtract(changed)
+        discoveredServices.subtract(changed)
+        print("[BLE] Finding changed services again: \(changed.map(\.uuidString))")
+        peripheral.discoverServices(Array(changed))
     }
     
     func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
