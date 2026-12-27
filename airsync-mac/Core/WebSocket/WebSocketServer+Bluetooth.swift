@@ -23,6 +23,9 @@ extension WebSocketServer {
             print("[ble] Ignored a Bluetooth message the Mac doesn't take over Bluetooth")
             return
         }
+        // The phone sends over Bluetooth only when its Wi-Fi socket is down, so a quiet Wi-Fi
+        // session is gone: end it now rather than after the full timeout.
+        expireQuietPrimarySession()
         let fields = message.data.value as? [String: Any] ?? [:]
         let deviceName = BLECentralManager.shared.connectedDeviceName ?? "Phone"
         switch message.type {
