@@ -65,10 +65,25 @@ class NowPlayingCLI {
 
     private var isStreamingActive = false
     private var retryCount = 0
-    private var lineBuffer = Data()
+
+    // Fork: the stream's bytes arrive on a file-handle queue while the main thread starts and stops
+    // the process. Both used to touch one buffer, which crashed the app when a reconnect restarted
+    // the stream mid-line. The buffer now lives only on `streamQueue`, and each process gets a
+    // generation number so bytes from a stopped process are dropped.
+    private let streamQueue = DispatchQueue(label: "airsync.now-playing.stream")
+    private var lineBuffer = Data() // only on streamQueue
+    private let generationLock = NSLock()
+    private var _streamGeneration = 0
+    private var streamGeneration: Int {
+        get { generationLock.lock(); defer { generationLock.unlock() }; return _streamGeneration }
+        set { generationLock.lock(); _streamGeneration = newValue; generationLock.unlock() }
+    }
 
     func startStreaming(onUpdate: @escaping (NowPlayingInfo?) -> Void) {
         self.onUpdateHandler = onUpdate
+        // Fork: every change of the connected device calls this; a running stream is kept rather
+        // than killed and started again.
+        if isStreamingActive, let process = streamProcess, process.isRunning { return }
         self.isStreamingActive = true
         self.retryCount = 0
         launchStreamProcess()
@@ -95,7 +110,8 @@ class NowPlayingCLI {
         streamPipe?.fileHandleForReading.readabilityHandler = nil
         streamProcess = nil
         streamPipe = nil
-        lineBuffer.removeAll()
+        streamGeneration += 1
+        streamQueue.async { [weak self] in self?.clearLineBuffer() }
     }
 
     private func launchStreamProcess() {
@@ -126,11 +142,13 @@ class NowPlayingCLI {
         process.standardError = FileHandle.nullDevice
 
         let readHandle = pipe.fileHandleForReading
+        let generation = streamGeneration
+        let queue = streamQueue
 
         readHandle.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             guard !data.isEmpty else { return }
-            self?.handleStreamData(data)
+            queue.async { self?.handleStreamData(data, generation: generation) }
         }
 
         process.terminationHandler = { [weak self] proc in
@@ -171,7 +189,15 @@ class NowPlayingCLI {
         }
     }
 
-    private func handleStreamData(_ data: Data) {
+    /// Runs on `streamQueue` only.
+    private func clearLineBuffer() {
+        lineBuffer.removeAll()
+    }
+
+    /// Runs on `streamQueue` only.
+    private func handleStreamData(_ data: Data, generation: Int) {
+        // A stopped process's last bytes may still arrive; they belong to no line of the new one.
+        guard generation == streamGeneration else { return }
         lineBuffer.append(data)
 
         while let newlineIndex = lineBuffer.firstIndex(of: UInt8(ascii: "\n")) {
