@@ -1491,3 +1491,11 @@ minute, which a 4-digit code makes a 1 in 10,000 chance per announced transfer.
 Code: `MacToDeviceCommand.quickSharePin`, `Core/Util/QuickSharePinAnnouncer.swift`,
 `QuickShareManager.connectionWasEstablished`. Android: `fork/core/quickshare/QuickSharePins.kt`
 (tested), `fork/quickshare/QuickSharePinHandler.kt`, `QuickShareService`.
+
+## 29. Compact menu bar item by default (fork)
+
+On a MacBook with a notch, macOS moves a menu bar item that doesn't fit right of the notch to the
+left of it. Upstream's defaults (the device's name, then unread count plus recent app icons) made
+the AirSync item wide. The fork's defaults are now: device name off, notifications as the unread
+count only. Music text was already off by default. Only defaults change: anything already chosen in
+Settings › Menu Bar is kept, so a Mac that saved the old values keeps them until changed there.
