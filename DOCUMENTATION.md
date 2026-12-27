@@ -741,6 +741,10 @@ The Mac sends `findDevice` only to devices that list `findDevice` in their hands
 
 ---
 
+### 19b. Hotspot request (fork)
+
+Mac → device: `{"type":"hotspotRequest","data":{"action":"on"|"off"}}`, sent only to a device whose handshake lists the `hotspotTrigger` capability, or over Bluetooth (section 22c). The device posts a notification whose text contains `airsynchotspot` (on) or `airsyncstophotspot` (off); a routine on the phone (Samsung Modes and Routines: "When a notification with this text appears") switches the hotspot. The app never changes the hotspot itself.
+
 ### 20. Mac Controls from the Main Device (fork)
 
 **Direction:** device → Mac, as `remoteControl` actions (main device only; peers can't send `remoteControl`)

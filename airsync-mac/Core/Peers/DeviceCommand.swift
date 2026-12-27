@@ -42,8 +42,11 @@ enum MacToDeviceCommand {
     /// The Mac stopped ringing after the device asked "find my Mac" (Stop on the Mac, or the time
     /// limit), so the device can stop offering Stop. Apps that don't know it ignore it.
     case findMacStopped
+    /// Ask the phone to post the notification its hotspot routine waits for (fork).
+    case hotspot(on: Bool)
 
     static let findMacStoppedType = "findMacStopped"
+    static let hotspotType = "hotspotRequest"
 
     var message: Data? {
         switch self {
@@ -57,6 +60,11 @@ enum MacToDeviceCommand {
                 "type": Self.findMacStoppedType,
                 "data": [String: Any](),
             ])
+        case .hotspot(let on):
+            return try? JSONSerialization.data(withJSONObject: [
+                "type": Self.hotspotType,
+                "data": ["action": on ? "on" : "off"],
+            ])
         }
     }
 
@@ -66,6 +74,7 @@ enum MacToDeviceCommand {
         case .findDevice: return .findDevice
         // Only the fork's apps send findMac, and they all declare findDevice.
         case .findMacStopped: return .findDevice
+        case .hotspot: return .hotspotTrigger
         }
     }
 }
