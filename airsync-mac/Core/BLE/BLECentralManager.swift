@@ -16,6 +16,8 @@ class BLECentralManager: NSObject, ObservableObject {
     private var discoveredServices: Set<CBUUID> = []
     private var requestedServices: Set<CBUUID> = []
     private var hasAttemptedAuth = false
+    // Fork: encryption for this connection (see BLESecureChannel). Nothing is sent without it.
+    private var secure = BLESecureLink()
     private let expectedServiceCount = 4
     
     @Published var connectionStatus: BLEConnectionStatus = .disconnected
@@ -166,11 +168,9 @@ class BLECentralManager: NSObject, ObservableObject {
         }
     }
     
+    /// Sends a small value. Fork: sealed and packetized like every other message, never raw.
     func write(characteristicUUID: CBUUID, data: Data) {
-        resetWatchdog()
-        guard let peripheral = discoveredPeripheral, let char = characteristics[characteristicUUID] else { return }
-        let writeType: CBCharacteristicWriteType = char.properties.contains(.write) ? .withResponse : .withoutResponse
-        peripheral.writeValue(data, for: char, type: writeType)
+        sendSealed(characteristicUUID: characteristicUUID, message: data)
     }
     
     /// Sends a text message in packets. Fork: packets go as writes without response, paced by
@@ -178,17 +178,32 @@ class BLECentralManager: NSObject, ObservableObject {
     /// several can leave per connection event instead of one per round trip. The link layer still
     /// acknowledges every packet, so they aren't lost while the connection holds.
     func writeChunked(characteristicUUID: CBUUID, payload: String) {
+        sendSealed(characteristicUUID: characteristicUUID, message: Data(payload.utf8))
+    }
+
+    /// Fork: every message is sealed for this connection first. Before the handshake has
+    /// finished there is no session, and the message is dropped rather than sent in the clear.
+    private func sendSealed(characteristicUUID: CBUUID, message: Data) {
         guard Thread.isMainThread else {
-            DispatchQueue.main.async { self.writeChunked(characteristicUUID: characteristicUUID, payload: payload) }
+            DispatchQueue.main.async { self.sendSealed(characteristicUUID: characteristicUUID, message: message) }
             return
         }
+        guard let sealed = secure.seal(message, channel: characteristicUUID.uuidString) else {
+            print("[BLE] Not sent on \(characteristicUUID): the link isn't encrypted yet")
+            return
+        }
+        sendPackets(characteristicUUID: characteristicUUID, message: sealed)
+    }
+
+    /// Splits a message (already sealed, or a handshake frame) into packets and queues them.
+    private func sendPackets(characteristicUUID: CBUUID, message: Data) {
         resetWatchdog()
         guard let peripheral = discoveredPeripheral, let char = characteristics[characteristicUUID] else { return }
         // Packets stay within one ATT packet (MTU - 3): the phone doesn't handle long writes
         let length = peripheral.maximumWriteValueLength(for: .withoutResponse)
-        let packets = BLEPacketing.split(Data(payload.utf8), maxPacketLength: length)
+        let packets = BLEPacketing.split(message, maxPacketLength: length)
         guard !packets.isEmpty else {
-            if !payload.isEmpty { print("[BLE] Message too large for Bluetooth, not sent (\(payload.utf8.count) bytes)") }
+            if !message.isEmpty { print("[BLE] Message too large for Bluetooth, not sent (\(message.count) bytes)") }
             return
         }
         guard char.properties.contains(.writeWithoutResponse) else {
@@ -279,6 +294,7 @@ class BLECentralManager: NSObject, ObservableObject {
             self.characteristics.removeAll()
             self.discoveredServices.removeAll()
             self.hasAttemptedAuth = false
+            self.secure.reset()
         }
     }
     
@@ -359,6 +375,7 @@ extension BLECentralManager: CBCentralManagerDelegate {
                 self.characteristics.removeAll()
                 self.discoveredServices.removeAll()
                 self.hasAttemptedAuth = false
+                self.secure.reset()
                 
                 if AppState.shared.isBLEAutoConnectEnabled && !self.isManuallyDisconnected {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
@@ -377,6 +394,7 @@ extension BLECentralManager: CBCentralManagerDelegate {
         requestedServices.removeAll()
         characteristics.removeAll()
         hasAttemptedAuth = false
+        secure.reset()
         let name = peripheral.name ?? "Unknown Device"
         let maxWrite = peripheral.maximumWriteValueLength(for: .withoutResponse)
         print("[BLE] Connected to \(name), Max Write Length: \(maxWrite)")
@@ -398,6 +416,7 @@ extension BLECentralManager: CBCentralManagerDelegate {
         characteristics.removeAll()
         discoveredServices.removeAll()
         hasAttemptedAuth = false
+        secure.reset()
         
         // Retry scanning after a delay
         if AppState.shared.isBLEAutoConnectEnabled && !isManuallyDisconnected {
@@ -425,6 +444,7 @@ extension BLECentralManager: CBCentralManagerDelegate {
         discoveredServices.removeAll()
         requestedServices.removeAll()
         hasAttemptedAuth = false
+        secure.reset()
         
         DispatchQueue.main.async {
             if AppState.shared.device?.ipAddress == "Bluetooth LE" || AppState.shared.device?.ipAddress == "BLE" {
@@ -488,15 +508,33 @@ extension BLECentralManager: CBPeripheralDelegate {
         }
     }
     
+    /// Fork: starts the encrypted handshake (BLESecureChannel) instead of sending a fixed token
+    /// that anyone nearby could record and replay.
     private func attemptAuthentication() {
         guard connectionStatus == .connected else { return }
-        let token = UserDefaults.standard.string(forKey: "bleAuthToken") ?? ""
-        if !token.isEmpty, let data = token.data(using: .utf8) {
-            print("[BLE] Attempting authentication...")
-            write(characteristicUUID: BLEConstants.charAuthToken, data: data)
-        } else {
-            print("[BLE] Auth token is empty, skipping auth and disconnecting because they have never paired")
+        let paired = !(UserDefaults.standard.string(forKey: "bleAuthToken") ?? "").isEmpty
+        guard paired, let key = WebSocketServer.shared.symmetricKey else {
+            print("[BLE] Never paired over Wi-Fi, so there is no shared key; disconnecting")
             disconnect()
+            return
+        }
+        print("[BLE] Starting encrypted handshake...")
+        let hello = secure.begin(sharedKey: key)
+        sendPackets(characteristicUUID: BLEConstants.charAuthToken, message: hello)
+    }
+
+    private func handleAuthFrame(_ frame: Data) {
+        switch secure.receiveAuth(frame) {
+        case .sendConfirm(let confirm):
+            sendPackets(characteristicUUID: BLEConstants.charAuthToken, message: confirm)
+        case .authenticated:
+            didAuthenticate()
+        case .failed:
+            print("[BLE] Encrypted handshake failed: the phone has another key or an app without Bluetooth encryption")
+            connectionStatus = .connected
+            disconnect()
+        case .ignored:
+            break
         }
     }
     
@@ -510,40 +548,13 @@ extension BLECentralManager: CBPeripheralDelegate {
         
         switch characteristic.uuid {
         case BLEConstants.charAuthResult:
-            if data.first == BLEConstants.authSuccess {
-                print("[BLE] Auth Success!")
-                connectionStatus = .authenticated
-                let rawName = discoveredPeripheral?.name
-                let devName = AppState.getPreferredDeviceName(fallback: rawName)
-                connectedDeviceName = devName
-                
-                let bleDeviceId = discoveredPeripheral?.identifier.uuidString ?? ""
-                DispatchQueue.main.async {
-                    if AppState.shared.device == nil || AppState.shared.device?.isBLE == true {
-                        AppState.shared.device = Device(
-                            name: devName,
-                            ipAddress: "BLE",
-                            port: 0,
-                            version: "1.0",
-                            adbPorts: [],
-                            deviceId: bleDeviceId
-                        )
-                    }
-                }
-                
-                // Immediately notify Android of Mac status
-                WebSocketServer.shared.sendMacStatusOverBLE()
-                
-                // Also trigger a status update (which includes current media info)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    MacInfoSyncManager.shared.forceRefresh()
-                }
-            } else {
-                print("[BLE] Auth Failed!")
-                connectionStatus = .connected // Revert to connected but not auth
-            }
+            var assembler = assemblers[characteristic.uuid] ?? BLEMessageAssembler()
+            let frame = assembler.accept(data)
+            assemblers[characteristic.uuid] = assembler
+            if let frame { handleAuthFrame(frame) }
         case BLEConstants.charBatteryLevel:
-            let level = Int(data.first ?? 0)
+            guard let message = assembleAndOpen(uuid: characteristic.uuid, data: data), let first = message.first else { return }
+            let level = Int(first)
             print("[BLE] Received Android Battery: \(level)%")
             DispatchQueue.main.async {
                 if AppState.shared.status == nil {
@@ -558,7 +569,37 @@ extension BLECentralManager: CBPeripheralDelegate {
             break
         }
     }
-    
+
+    private func didAuthenticate() {
+        print("[BLE] Auth Success!")
+        connectionStatus = .authenticated
+        let rawName = discoveredPeripheral?.name
+        let devName = AppState.getPreferredDeviceName(fallback: rawName)
+        connectedDeviceName = devName
+        
+        let bleDeviceId = discoveredPeripheral?.identifier.uuidString ?? ""
+        DispatchQueue.main.async {
+            if AppState.shared.device == nil || AppState.shared.device?.isBLE == true {
+                AppState.shared.device = Device(
+                    name: devName,
+                    ipAddress: "BLE",
+                    port: 0,
+                    version: "1.0",
+                    adbPorts: [],
+                    deviceId: bleDeviceId
+                )
+            }
+        }
+        
+        // Immediately notify Android of Mac status
+        WebSocketServer.shared.sendMacStatusOverBLE()
+        
+        // Also trigger a status update (which includes current media info)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            MacInfoSyncManager.shared.forceRefresh()
+        }
+    }
+
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
         if let error = error {
             print("[BLE] Error writing value to characteristic \(characteristic.uuid): \(error.localizedDescription)")
@@ -605,11 +646,23 @@ extension BLECentralManager: CBPeripheralDelegate {
         }
     }
     
-    private func handleChunkedUpdate(uuid: CBUUID, data: Data) {
+    /// Puts packets back together and opens the sealed message. Nil until a whole message has
+    /// arrived, and for anything that isn't sealed for this connection (dropped, never trusted).
+    private func assembleAndOpen(uuid: CBUUID, data: Data) -> Data? {
         var assembler = assemblers[uuid] ?? BLEMessageAssembler()
-        let message = assembler.accept(data)
+        let frame = assembler.accept(data)
         assemblers[uuid] = assembler
-        guard let message, let completePayload = String(data: message, encoding: .utf8) else { return }
+        guard let frame else { return nil }
+        guard let message = secure.open(frame, channel: uuid.uuidString) else {
+            print("[BLE] Dropped a message on \(uuid) that isn't sealed for this connection")
+            return nil
+        }
+        return message
+    }
+
+    private func handleChunkedUpdate(uuid: CBUUID, data: Data) {
+        guard let message = assembleAndOpen(uuid: uuid, data: data),
+              let completePayload = String(data: message, encoding: .utf8) else { return }
         print("[BLE] Received complete chunked payload for \(uuid)")
 
         // Route to BLETransportBridge

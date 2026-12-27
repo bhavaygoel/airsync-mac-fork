@@ -13,6 +13,10 @@ import PackageDescription
 let package = Package(
     name: "AirSyncPeerKit",
     platforms: [.macOS(.v14)],
+    dependencies: [
+        // Only for Linux: on macOS the same code uses CryptoKit, which swift-crypto mirrors.
+        .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"5.0.0"),
+    ],
     targets: [
         .target(
             name: "PeerKit",
@@ -25,11 +29,17 @@ let package = Package(
         ),
         .target(
             name: "FeatureLogic",
+            dependencies: [
+                .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
+            ],
             path: "airsync-mac/Core/FeatureLogic"
         ),
         .testTarget(
             name: "FeatureLogicTests",
-            dependencies: ["FeatureLogic"],
+            dependencies: [
+                "FeatureLogic",
+                .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
+            ],
             path: "Tests/FeatureLogicTests"
         ),
     ]
