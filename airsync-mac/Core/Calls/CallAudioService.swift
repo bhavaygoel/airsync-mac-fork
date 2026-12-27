@@ -26,6 +26,7 @@ final class CallAudioService: ObservableObject {
     /// Which stream callbacks belong to, so a finished stream can't touch the next one.
     private var stream = 0
 
+    private static let reportInterval: Duration = .seconds(3)
     private static let answerTimeout: Duration = .seconds(25)
     private static let dialTimeout: Duration = .seconds(20)
     private var dialAttempt = 0
@@ -121,6 +122,7 @@ final class CallAudioService: ObservableObject {
         let current = stream
         status = .connecting
         isMuted = false
+        log("asking the phone")
         Task {
             let allowed = await AVCaptureDevice.requestAccess(for: .audio)
             guard current == stream else { return }
@@ -168,14 +170,33 @@ final class CallAudioService: ObservableObject {
         do {
             try engine.start { frame in link.send(frame) }
         } catch {
-            print("[call-audio] The Mac's audio didn't start: \(error)")
+            log("The Mac's audio didn't start: \(error)")
             return fail(.noAudio)
         }
         engine.setMuted(isMuted)
         status = .on
+        log("on")
+        logLevels(of: engine, stream: current)
+    }
+
+    /// Levels and counts only, so a call with no sound shows where it stopped.
+    private func logLevels(of engine: CallAudioEngine, stream current: Int) {
+        Task {
+            while current == stream {
+                try? await Task.sleep(for: Self.reportInterval)
+                if current == stream { log(engine.report()) }
+            }
+        }
+    }
+
+    private func log(_ message: String) {
+        print("[call-audio] \(message)")
+        // The output is often redirected to a file, which would otherwise hold these back
+        fflush(stdout)
     }
 
     private func fail(_ failure: CallAudio.Failure?) {
+        log("stopped: \(failure?.rawValue ?? "ended")")
         policy.streamEnded()
         close()
         status = failure.map(CallAudioStatus.failed) ?? .off
