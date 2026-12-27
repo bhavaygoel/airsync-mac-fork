@@ -31,7 +31,9 @@ enum PeerMessagePolicy {
     static func accepts(_ type: String, from sender: SenderKind) -> Bool {
         switch sender {
         case .primary: return true
-        case .peer: return peerTypes.contains(type) || peerNotificationTypes.contains(type)
+        case .peer:
+            return peerTypes.contains(type) || peerNotificationTypes.contains(type)
+                || PeerSharingPolicy.controlsFromPeers.contains(type)
         case .unidentified: return type == handshakeType
         }
     }

@@ -51,6 +51,8 @@ final class ClipboardTests: XCTestCase {
         XCTAssertTrue(PeerMessagePolicy.accepts("notification", from: .peer), "peers share notifications (fork)")
         XCTAssertTrue(PeerMessagePolicy.accepts("status", from: .peer))
         XCTAssertFalse(PeerMessagePolicy.accepts("call_event", from: .peer))
+        XCTAssertTrue(PeerMessagePolicy.accepts("remoteControl", from: .peer), "Mac controls from the Pad (fork)")
+        XCTAssertFalse(PeerMessagePolicy.accepts("callControlResponse", from: .peer))
         XCTAssertTrue(PeerMessagePolicy.accepts("device", from: .unidentified))
         XCTAssertFalse(PeerMessagePolicy.accepts("clipboardUpdate", from: .unidentified))
     }

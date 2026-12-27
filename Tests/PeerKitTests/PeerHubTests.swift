@@ -87,6 +87,12 @@ final class PeerHubTests: XCTestCase {
                        "the main device's notifications keep their usual path")
     }
 
+    func testAPeersMacControlsReachTheHandlers() {
+        connectPhoneAndPad()
+        XCTAssertEqual(f.hub.route(type: "remoteControl", fields: ["action": "vol_up"], from: pad.id), .passToPrimaryHandlers)
+        XCTAssertEqual(f.hub.route(type: "call_event", fields: [:], from: pad.id), .dropped)
+    }
+
     func testAPeersNotificationsAreDroppedWithoutASink() {
         connectPhoneAndPad()
         XCTAssertEqual(f.hub.route(type: "notification", fields: [:], from: pad.id), .dropped)

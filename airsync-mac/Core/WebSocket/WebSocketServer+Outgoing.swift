@@ -76,6 +76,12 @@ extension WebSocketServer {
         
         do {
             let jsonData = try JSONSerialization.data(withJSONObject: messageDict, options: [])
+            // Fork: the Pad and other peers get the Mac's own state and the Quick Share wake-up
+            if PeerSharingPolicy.copiedToPeers.contains(type) {
+                for peer in connectedDevices where peer.role == .peer {
+                    sendData(jsonData, toSession: peer.session)
+                }
+            }
             let sent = sendDataToFirstAvailable(jsonData)
             // Older layout: one characteristic per kind of message, for phones without section 22c
             if !sent && BLECentralManager.shared.isAuthenticated && !BLECentralManager.shared.supportsMessages {
