@@ -2,7 +2,7 @@
 //  PhoneHotspot.swift
 //  airsync-mac
 //
-//  Fork: the phone's hotspot state (DOCUMENTATION.md section 30). The phone reports whether its
+//  Fork: the phone's hotspot state (DOCUMENTATION.md section 31). The phone reports whether its
 //  hotspot is on, and its own IPv4 addresses on it; the Mac shows a real switch and joins the
 //  hotspot as soon as it starts. Joining uses the password macOS saved when the user joined the
 //  hotspot once; AirSync stores none. Pure logic.

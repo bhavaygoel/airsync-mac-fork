@@ -3,7 +3,7 @@
 //  airsync-mac
 //
 //  Fork: holds the phone's hotspot state for the menu bar switch, and joins the hotspot as soon
-//  as it turns on (DOCUMENTATION.md section 30). Decisions are in PhoneHotspot.swift.
+//  as it turns on (DOCUMENTATION.md section 31). Decisions are in PhoneHotspot.swift.
 //
 
 import Foundation

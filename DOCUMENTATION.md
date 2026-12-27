@@ -1511,7 +1511,7 @@ radio link up after the app lets go, so the phone never heard the Mac leave and 
 `{"type":"bleGoodbye","data":{}}` and releases the connection 0.3 s later; the phone ends its
 session, releases the link and advertises again.
 
-## 30. Phone hotspot switch and fast join (fork)
+## 31. Phone hotspot switch and fast join (fork)
 
 **What.** The menu bar's hotspot row shows a real switch once the phone reports whether its hotspot is on, and the Mac joins the hotspot as soon as it starts instead of waiting for macOS auto-join.
 
