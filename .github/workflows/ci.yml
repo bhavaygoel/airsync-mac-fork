@@ -49,7 +49,6 @@ jobs:
 
       - name: Build the app (Self Compiled, unsigned)
         run: |
-          set -o pipefail
           xcodebuild \
             -project AirSync.xcodeproj \
             -scheme "AirSync Self Compiled" \
@@ -60,7 +59,8 @@ jobs:
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tail -n 300
+            build > build.log 2>&1 || { grep -E ": error:|error: " build.log | sort -u | head -200; tail -n 60 build.log; exit 1; }
+          grep -E "\*\* BUILD" build.log
 
       - name: Publish UI snapshots
         if: always() && github.event_name == 'pull_request'
