@@ -472,6 +472,11 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
         }
         lastPinCode = pinCode
         transferState = .awaitingPin(pinCode, deviceID)
+        // Fork: tell the paired devices this connection's code over AirSync, so the one receiving
+        // it can accept without asking (QuickSharePinAnnouncer).
+        if sendTargetName != nil {
+            QuickSharePinAnnouncer.announce(pinCode)
+        }
     }
 
     private func caseDiscoveryID() -> String? {

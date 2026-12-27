@@ -55,6 +55,16 @@ enum MacToDeviceCommand {
     case fileChunk(id: String, index: Int, data: Data)
     case fileDone(id: String, sha256Hex: String)
     case fileCancel(id: String)
+    /// The pairing code of the Quick Share connection the Mac just opened, so the device can
+    /// accept that transfer without asking (fork, DOCUMENTATION.md section 28).
+    case quickSharePin(String)
+
+    static let quickSharePinType = "quickSharePin"
+
+    /// A Quick Share pairing code: 4 to 8 digits.
+    static func isValidPin(_ pin: String) -> Bool {
+        (4...8).contains(pin.count) && pin.allSatisfy { $0.isASCII && $0.isNumber }
+    }
 
     static let findMacStoppedType = "findMacStopped"
     static let hotspotType = "hotspotRequest"
@@ -100,6 +110,9 @@ enum MacToDeviceCommand {
         case .fileCancel(let id):
             guard DirectFiles.isValidID(id) else { return nil }
             return try? JSONSerialization.data(withJSONObject: ["type": DirectFiles.cancelType, "data": ["id": id]])
+        case .quickSharePin(let pin):
+            guard Self.isValidPin(pin) else { return nil }
+            return try? JSONSerialization.data(withJSONObject: ["type": Self.quickSharePinType, "data": ["pin": pin]])
         }
     }
 
@@ -113,6 +126,7 @@ enum MacToDeviceCommand {
         case .recentPhotos, .photo: return .recentPhotos
         case .focus: return .focusSync
         case .fileOffer, .fileChunk, .fileDone, .fileCancel: return .directFiles
+        case .quickSharePin: return .quickSharePin
         }
     }
 }
