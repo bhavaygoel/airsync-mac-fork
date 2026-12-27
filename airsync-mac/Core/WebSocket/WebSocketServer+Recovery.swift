@@ -68,6 +68,11 @@ extension WebSocketServer {
             if !hasSessions || !self.isServerStarted {
                 print("[websocket] Mac woke up, restarting the server")
                 self.restartServer()
+            } else {
+                // Fork: a session from before sleep has been quiet for the whole sleep, so check
+                // it now rather than on the next ping, and end it if the phone is gone.
+                print("[websocket] Mac woke up, checking the sessions from before sleep")
+                self.performPing()
             }
         }
     }

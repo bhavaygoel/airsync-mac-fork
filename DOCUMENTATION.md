@@ -1437,6 +1437,8 @@ to the address in the request, instead of being dropped.
 Code: `Core/FeatureLogic/BLEStandbyPolicy.swift` (tested), `BLECentralManager`, `AppState`,
 `DiscoveryManager`, `UdpBroadcastDiscovery`, `WebSocketServer+Bluetooth/+Ping/+Handlers`.
 
+**After sleep (fork).** A Bluetooth link from before sleep often dies while the Mac sleeps, and macOS can be slow to report it, so the Mac kept showing the phone as connected, refused a manual connect and didn't scan. On wake, `BLECentralManager.checkLinkAfterWake()` runs the normal disconnect cleanup at once when the peripheral is no longer connected, and otherwise gives the link `wakeCheckSeconds` (40 s) to be heard from (the phone's heartbeat comes every 5 s without Wi-Fi, 30 s with it) and reads its signal strength; a failed read drops it. The Wi-Fi server checks its sessions from before sleep three seconds after wake instead of waiting for the next ping.
+
 ## 27. Sending files over the AirSync connection (fork)
 
 **Why.** Sending from the Mac to the phone uses Quick Share, which finds the phone over Bonjour.

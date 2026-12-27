@@ -1,6 +1,7 @@
 import Foundation
 import CoreBluetooth
 import Combine
+import AppKit
 
 class BLECentralManager: NSObject, ObservableObject {
     static let shared = BLECentralManager()
@@ -64,7 +65,52 @@ class BLECentralManager: NSObject, ObservableObject {
         centralManager = CBCentralManager(delegate: self, queue: nil)
         DispatchQueue.main.async { [weak self] in
             self?.setupWifiStabilityObserver()
+            self?.observeWake()
         }
+    }
+
+    /// Fork: how long a link that was up before the Mac slept may stay quiet after wake. The
+    /// phone's heartbeat comes every 5 s without Wi-Fi and every 30 s with it.
+    static let wakeCheckSeconds: TimeInterval = 40
+
+    /// Fork: a Bluetooth link from before sleep often died while the Mac slept, but macOS can be
+    /// slow to say so. Until it did, the Mac kept showing the phone as connected, refused a
+    /// manual connect ("Already connecting or connected") and didn't scan, so the phone could
+    /// only come back by hand. After wake the link has to prove itself: a dead peripheral is
+    /// dropped at once, and a live one must be heard from within `wakeCheckSeconds`.
+    private func observeWake() {
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkLinkAfterWake() }
+        }
+    }
+
+    private func checkLinkAfterWake() {
+        let status = connectionStatus
+        guard status == .connected || status == .authenticated else {
+            if AppState.shared.isBLEAutoConnectEnabled && !isManuallyDisconnected {
+                print("[BLE] Mac woke up; scanning for the phone")
+                startScanning()
+            }
+            return
+        }
+        guard let peripheral = discoveredPeripheral, peripheral.state == .connected else {
+            print("[BLE] Mac woke up and the Bluetooth link is gone; looking for the phone again")
+            if let peripheral = discoveredPeripheral {
+                // macOS may never report this disconnect, so run the same cleanup now; it
+                // clears the Bluetooth device from the app and starts scanning again.
+                centralManager.cancelPeripheralConnection(peripheral)
+                centralManager(centralManager, didDisconnectPeripheral: peripheral, error: nil)
+            } else {
+                connectionStatus = .disconnected
+                startScanning()
+            }
+            return
+        }
+        print("[BLE] Mac woke up; waiting up to \(Int(Self.wakeCheckSeconds))s to hear from the phone")
+        resetWatchdog(timeout: Self.wakeCheckSeconds)
+        peripheral.readRSSI()
     }
     
     /// Fork: Bluetooth stays connected as a standby while Wi-Fi works (BLEStandbyPolicy), so it
@@ -294,11 +340,11 @@ class BLECentralManager: NSObject, ObservableObject {
         }
     }
     
-    private func resetWatchdog() {
+    private func resetWatchdog(timeout: TimeInterval = 120.0) {
         DispatchQueue.main.async { [weak self] in
             self?.watchdogTimer?.invalidate()
-            self?.watchdogTimer = Timer.scheduledTimer(withTimeInterval: 120.0, repeats: false) { [weak self] _ in
-                print("[BLE] Heartbeat timeout (120s), disconnecting...")
+            self?.watchdogTimer = Timer.scheduledTimer(withTimeInterval: timeout, repeats: false) { [weak self] _ in
+                print("[BLE] Heartbeat timeout (\(Int(timeout))s), disconnecting...")
                 // Fork: not a manual disconnect, so auto-connect tries again.
                 self?.drop(reason: "no heartbeat", ignore: false)
             }
@@ -756,6 +802,11 @@ extension BLECentralManager: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
         if let error = error {
             print("[BLE] Error reading RSSI: \(error.localizedDescription)")
+            // Fork: after wake the signal read is the first test of the link; a failure means
+            // the link is gone even if macOS hasn't said so yet.
+            if connectionStatus == .authenticated || connectionStatus == .connected {
+                drop(reason: "link didn't answer after wake", ignore: false)
+            }
             return
         }
         WalkAwayLock.shared.record(rssi: RSSI.intValue)
