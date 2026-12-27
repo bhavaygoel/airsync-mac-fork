@@ -30,6 +30,12 @@ extension WebSocketServer {
         // The phone sends over Bluetooth only when its Wi-Fi socket is down, so a quiet Wi-Fi
         // session is gone: end it now rather than after the full timeout.
         expireQuietPrimarySession()
+        // Fork: ending that session clears the device on the main queue; handle the message
+        // after it, so state it carries (hotspot, lock) isn't wiped by that clear-up.
+        DispatchQueue.main.async { self.dispatchBluetoothMessage(message) }
+    }
+
+    private func dispatchBluetoothMessage(_ message: Message) {
         let fields = message.data.value as? [String: Any] ?? [:]
         let deviceName = BLECentralManager.shared.connectedDeviceName ?? "Phone"
         switch message.type {

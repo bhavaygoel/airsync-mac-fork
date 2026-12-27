@@ -26,13 +26,26 @@ final class PhoneHotspotMonitor: ObservableObject {
     private var requestedAt: Date?
     private var pendingTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
+    /// Fork: forgets the state only once the phone has stayed away this long. Moving from Wi-Fi to
+    /// Bluetooth clears the device for a moment, and the report that arrived just before was lost.
+    private static let forgetAfter: TimeInterval = 15
+    private var forgetTimer: Timer?
 
     private init() {
         UserDefaults.standard.register(defaults: [Self.autoJoinKey: true])
         AppState.shared.$device
             .receive(on: DispatchQueue.main)
             .sink { [weak self] device in
-                if device == nil { self?.reset() }
+                guard let self else { return }
+                self.forgetTimer?.invalidate()
+                self.forgetTimer = nil
+                guard device == nil else { return }
+                self.forgetTimer = Timer.scheduledTimer(withTimeInterval: Self.forgetAfter, repeats: false) { [weak self] _ in
+                    DispatchQueue.main.async {
+                        guard AppState.shared.device == nil else { return }
+                        self?.reset()
+                    }
+                }
             }
             .store(in: &cancellables)
     }
