@@ -169,6 +169,23 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
         }
     }
 
+    /// Fork: stops looking for Quick Share devices and hands the chosen files to
+    /// DirectFileSender, which sends them over the AirSync connection. Staged copies are kept;
+    /// DirectFileSender removes them when it is done.
+    public func handOffToAirSync() -> [URL] {
+        let urls = transferURLs
+        NearbyConnectionManager.shared.stopDeviceDiscovery()
+        NearbyConnectionManager.shared.removeShareExtensionDelegate(self)
+        discoveredDevices.removeAll()
+        endpointsByName.removeAll()
+        resetSendTarget()
+        autoTargetTask?.cancel()
+        autoTargetTask = nil
+        autoTargetDeviceName = nil
+        transferState = .idle
+        return urls
+    }
+
     private func removeStagedShareFiles() {
         for url in transferURLs where url.pathComponents.contains("AirSyncShares") {
             try? FileManager.default.removeItem(at: url.deletingLastPathComponent())

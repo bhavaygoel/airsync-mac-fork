@@ -1436,3 +1436,33 @@ to the address in the request, instead of being dropped.
 
 Code: `Core/FeatureLogic/BLEStandbyPolicy.swift` (tested), `BLECentralManager`, `AppState`,
 `DiscoveryManager`, `UdpBroadcastDiscovery`, `WebSocketServer+Bluetooth/+Ping/+Handlers`.
+
+## 27. Sending files over the AirSync connection (fork)
+
+**Why.** Sending from the Mac to the phone uses Quick Share, which finds the phone over Bonjour.
+When the Mac is on the phone's own hotspot the phone doesn't announce Quick Share there
+(`dns-sd -B _FC9F5ED42C8A._tcp` lists only the Mac's own entry), so the send waits forever.
+
+**What.** When the phone is connected over Wi-Fi and declares `directFiles`, the Quick Share window
+offers "Send over AirSync" while it looks for the phone, and switches to it by itself after 8 s
+if Quick Share still hasn't found the phone. Files go over AirSync's own encrypted WebSocket and
+land in the phone's Downloads/AirSync, with a notification. Never over Bluetooth.
+
+**Protocol.** One file at a time; ids are UUIDs.
+
+| Message | From | Data |
+| --- | --- | --- |
+| `fileOffer` | Mac | `id`, `name` (no folders), `size` (≤ 1 GB), `mime`, `chunks` |
+| `fileChunk` | Mac | `id`, `index` (from 0, in order), `data` (base64, ≤ 192 KB raw) |
+| `fileDone` | Mac | `id`, `sha256` (lowercase hex of the whole file) |
+| `fileCancel` | Mac | `id` |
+| `fileReply` | phone | `id`, `status` (`ready`, `ack` with `index`, `saved`, `failed` with `reason`) |
+
+The Mac keeps at most 4 chunks unacknowledged and gives up after 20 s without a reply. The phone
+writes to its cache, refuses chunks out of order or past the offered size, checks the size and
+SHA-256 on `fileDone`, and only then copies the file to Downloads/AirSync. Anything else is
+deleted. A new offer discards any half-received file.
+
+Code: `Core/Peers/DirectFiles.swift` (tested), `Core/Util/DirectFileSender.swift`,
+`QuickShareManager.handOffToAirSync()`, `QuickShareTransferSheet`. Android:
+`fork/core/files/DirectFilesProtocol.kt` (tested), `fork/files/DirectFileReceiver.kt`.
