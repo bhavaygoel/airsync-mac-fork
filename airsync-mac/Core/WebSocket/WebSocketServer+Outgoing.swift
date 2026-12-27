@@ -297,6 +297,20 @@ extension WebSocketServer {
         ]
 
         if let musicInfo {
+            // Fork: the position as of now, stamped now, plus the Mac's clock in milliseconds
+            // (sentAt), so a phone whose clock differs from the Mac's still places the bar right.
+            // Older phones read elapsedTime and timestamp as before.
+            let now = Date()
+            let elapsedNow = PlaybackClock.elapsed(
+                reported: musicInfo.elapsedTime ?? 0,
+                measuredAt: PlaybackClock.date(from: musicInfo.timestamp),
+                isPlaying: musicInfo.isPlaying ?? false,
+                rate: musicInfo.playbackRate,
+                duration: musicInfo.duration,
+                now: now
+            )
+            let stamp = ISO8601DateFormatter()
+            stamp.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
             var musicDict: [String: Any] = [
                 "isPlaying": musicInfo.isPlaying ?? false,
                 "title": musicInfo.title ?? "",
@@ -304,9 +318,10 @@ extension WebSocketServer {
                 "volume": MacRemoteManager.shared.lastVolumeLevel,
                 "isMuted": MacRemoteManager.shared.lastVolumeLevel == 0,
                 "likeStatus": "none",
-                "elapsedTime": musicInfo.elapsedTime ?? 0,
+                "elapsedTime": elapsedNow,
                 "duration": musicInfo.duration ?? 0,
-                "timestamp": musicInfo.timestamp ?? "",
+                "timestamp": stamp.string(from: now),
+                "sentAt": PlaybackClock.epochMillis(now),
                 "playbackRate": musicInfo.playbackRate ?? 1.0
             ]
             
