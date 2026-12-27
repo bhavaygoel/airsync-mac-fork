@@ -452,6 +452,14 @@ extension BLECentralManager: CBCentralManagerDelegate {
         connectionTimer = nil
         connectingDeviceUUID = nil
         print("[BLE] Failed to connect: \(error?.localizedDescription ?? "Unknown error")")
+        // Fork: AirSync's own Bluetooth link needs no pairing, but once the phone is paired with
+        // the Mac in System Settings (for calls or audio), macOS uses that pairing for every
+        // link to it. After the phone forgets it, macOS refuses to connect until the Mac forgets
+        // it too, which no app can do. Say so instead of retrying every few seconds.
+        if (error as? CBError)?.code == .peerRemovedPairingInformation {
+            ignoredPeripherals.ignore(peripheral.identifier.uuidString, at: Date(), for: BLEStandbyPolicy.stalePairingRetry)
+            StalePairingNotice.report(deviceName: peripheral.name)
+        }
         connectionStatus = .disconnected
         discoveredPeripheral = nil
         characteristics.removeAll()
