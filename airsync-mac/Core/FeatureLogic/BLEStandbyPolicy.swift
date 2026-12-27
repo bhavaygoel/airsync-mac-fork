@@ -20,6 +20,9 @@ nonisolated enum BLEStandbyPolicy {
     static let identityTimeout: TimeInterval = 10
     /// How long a device that turned out not to be the main phone is skipped while scanning.
     static let ignoreDuration: TimeInterval = 10 * 60
+    /// How long the Mac waits before trying a device whose macOS pairing the device has
+    /// forgotten; it keeps failing until the user removes it in System Settings › Bluetooth.
+    static let stalePairingRetry: TimeInterval = 60
 
     enum Verdict: Equatable {
         case keep
@@ -43,8 +46,8 @@ nonisolated enum BLEStandbyPolicy {
     struct IgnoreList {
         private var until: [String: Date] = [:]
 
-        mutating func ignore(_ identifier: String, at now: Date) {
-            until[identifier] = now.addingTimeInterval(BLEStandbyPolicy.ignoreDuration)
+        mutating func ignore(_ identifier: String, at now: Date, for duration: TimeInterval = BLEStandbyPolicy.ignoreDuration) {
+            until[identifier] = now.addingTimeInterval(duration)
         }
 
         mutating func isIgnored(_ identifier: String, at now: Date) -> Bool {
