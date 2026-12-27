@@ -18,7 +18,7 @@ enum BluetoothMessagePolicy {
         "notification", "notificationUpdate", "notificationActionResponse", "dismissalResponse",
         "call_event", "call_progress", "callControlResponse",
         "status", "lockStatus", "mediaControlResponse", "macMediaControl",
-        "remoteControl", "userDisconnected", "clipboardUpdate", "findMac", "focusState",
+        "remoteControl", "userDisconnected", "clipboardUpdate", "findMac", "focusState", "hotspotState",
     ]
 
     /// What the Mac never sends over Bluetooth: the Wi-Fi handshake reply, images, file lists.
