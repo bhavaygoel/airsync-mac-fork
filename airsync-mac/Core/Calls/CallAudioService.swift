@@ -17,6 +17,8 @@ final class CallAudioService: ObservableObject {
 
     @Published private(set) var status: CallAudioStatus = .off
     @Published private(set) var isMuted = false
+    /// The phone couldn't mute its own microphone, so the caller hears that one too.
+    @Published private(set) var phoneMicOn = false
 
     private var policy = CallAudioPolicy()
     private var link: CallAudioLink?
@@ -68,8 +70,13 @@ final class CallAudioService: ObservableObject {
         }
     }
 
-    func phoneReported(on: Bool, failure: CallAudio.Failure?) {
-        guard policy.running, !on else { return }
+    func phoneReported(on: Bool, failure: CallAudio.Failure?, micOn: Bool) {
+        guard policy.running else { return }
+        if on {
+            phoneMicOn = micOn
+            log("phone mic \(micOn ? "still on" : "muted")")
+            return
+        }
         // "ended" is how a finished call looks, so it isn't shown as a problem
         fail(failure == .ended ? nil : failure)
     }
@@ -92,6 +99,7 @@ final class CallAudioService: ObservableObject {
         let current = stream
         status = .connecting
         isMuted = false
+        phoneMicOn = false
         log("asking the phone")
         Task {
             let allowed = await AVCaptureDevice.requestAccess(for: .audio)

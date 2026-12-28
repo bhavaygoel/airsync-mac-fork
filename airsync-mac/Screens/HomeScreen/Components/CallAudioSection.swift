@@ -28,6 +28,7 @@ struct CallAudioSection: View {
             CallAudioControls(
                 status: shown,
                 isMuted: audio.isMuted,
+                phoneMicOn: audio.phoneMicOn,
                 useMac: audio.useMac,
                 usePhone: audio.usePhone,
                 toggleMute: audio.toggleMute

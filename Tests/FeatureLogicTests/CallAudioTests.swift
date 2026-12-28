@@ -79,6 +79,12 @@ final class CallAudioTests: XCTestCase {
         XCTAssertNil(CallAudio.phoneState(fields: [:]))
     }
 
+    func testPhoneSaysWhenItsMicStaysOn() {
+        XCTAssertTrue(CallAudio.phoneMicStaysOn(fields: ["on": true, "phoneMicOn": true]))
+        XCTAssertFalse(CallAudio.phoneMicStaysOn(fields: ["on": true]))
+        XCTAssertFalse(CallAudio.phoneMicStaysOn(fields: ["on": false, "phoneMicOn": true]))
+    }
+
     func testAnsweringOnTheMacStartsAudioOnceTheCallIsUp() {
         var policy = CallAudioPolicy()
         XCTAssertEqual(policy.callChanged(to: .ringing), .nothing)
