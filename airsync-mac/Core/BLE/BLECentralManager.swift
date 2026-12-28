@@ -32,6 +32,8 @@ class BLECentralManager: NSObject, ObservableObject {
     @Published var connectingDeviceUUID: String? = nil
     
     var isManuallyDisconnected = false
+    /// Fork: logs an unreadable signal strength once per link instead of every read.
+    private var loggedRSSIFailure = false
     
     var isConnected: Bool {
         connectionStatus != .disconnected && connectionStatus != .scanning
@@ -428,6 +430,7 @@ extension BLECentralManager: CBCentralManagerDelegate {
     }
     
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        loggedRSSIFailure = false
         connectionTimer?.invalidate()
         connectionTimer = nil
         connectingDeviceUUID = nil
@@ -820,11 +823,13 @@ extension BLECentralManager: CBPeripheralDelegate {
     
     func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
         if let error = error {
-            print("[BLE] Error reading RSSI: \(error.localizedDescription)")
-            // Fork: after wake the signal read is the first test of the link; a failure means
-            // the link is gone even if macOS hasn't said so yet.
-            if connectionStatus == .authenticated || connectionStatus == .connected {
-                drop(reason: "link didn't answer after wake", ignore: false)
+            // Fork: a failed signal read is not a dead link. Some Macs refuse every read
+            // ("Operation is not supported"), and the walk-away lock reads it all the time, so
+            // treating a failure as dead dropped a freshly connected phone. A dead link is caught
+            // by the heartbeat watchdog instead (40 s after wake, 120 s otherwise).
+            if !loggedRSSIFailure {
+                loggedRSSIFailure = true
+                print("[BLE] Signal strength can't be read on this link (\(error.localizedDescription)); keeping the link, the heartbeat decides")
             }
             return
         }
