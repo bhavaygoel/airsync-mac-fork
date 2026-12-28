@@ -63,6 +63,11 @@ nonisolated enum CallAudio {
         }
     }
 
+    /// Audio is on the Mac, but the phone couldn't mute its own microphone.
+    static func phoneMicStaysOn(fields: [String: Any]) -> Bool {
+        fields["on"] as? Bool == true && fields["phoneMicOn"] as? Bool == true
+    }
+
     /// The phone's `callAudioState`; nil when it isn't one. `failure` is nil while audio is on.
     static func phoneState(fields: [String: Any]) -> (on: Bool, failure: Failure?)? {
         guard let on = fields["on"] as? Bool else { return nil }

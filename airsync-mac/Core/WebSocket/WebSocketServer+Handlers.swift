@@ -62,8 +62,9 @@ extension WebSocketServer {
             }
         case .callAudioState:
             if let fields = message.data.value as? [String: Any], let state = CallAudio.phoneState(fields: fields) {
+                let micOn = CallAudio.phoneMicStaysOn(fields: fields)
                 DispatchQueue.main.async {
-                    CallAudioService.shared.phoneReported(on: state.on, failure: state.failure)
+                    CallAudioService.shared.phoneReported(on: state.on, failure: state.failure, micOn: micOn)
                 }
             }
         case .callDialResult:
