@@ -112,8 +112,11 @@ extension WebSocketServer {
             guard let self = self else { return }
             guard path.status == .satisfied else {
                 self.lock.lock()
+                let wasDown = self.networkWasDown
                 self.networkWasDown = true
+                let hasPrimary = self.primarySessionID != nil
                 self.lock.unlock()
+                if !wasDown { ForkLog.link("Mac network went down (Wi-Fi session open: \(hasPrimary))") }
                 return
             }
             self.handleNetworkAvailable()
