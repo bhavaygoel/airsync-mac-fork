@@ -52,7 +52,7 @@ extension WebSocketServer {
         }
         lastActivity[primary] = .distantPast
         lock.unlock()
-        print("[websocket] Main device moved to Bluetooth; ending its quiet Wi-Fi session")
+        ForkLog.link("Main device moved to Bluetooth; ending its quiet Wi-Fi session")
         performPing()
     }
 
@@ -109,7 +109,7 @@ extension WebSocketServer {
                         return
                     }
                     
-                    print("[websocket] Primary session \(sessionId) is stale (>\(Int(timeout))s). Disconnecting now.")
+                    ForkLog.link("Main device's Wi-Fi session went quiet for over \(Int(timeout)) s; ending it")
                     
                     self.lock.lock()
                     self.isRestarting = true
