@@ -80,3 +80,7 @@ build.log
 /.spm/
 /.build/
 /build/
+
+# Fork: local run logs (device names, times)
+airsync.log
+*.log
