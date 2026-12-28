@@ -290,16 +290,18 @@ class AppState: ObservableObject {
                 self.bleWakeUpWorkItem = nil
                 if BLECentralManager.shared.isAuthenticated {
                     // The standby link is ready: carry on over Bluetooth straight away.
-                    print("[state] Wi-Fi connection lost — switching to the Bluetooth standby link")
+                    ForkLog.link("Wi-Fi connection lost; switching to the Bluetooth standby link")
                     DispatchQueue.main.async { [weak self] in
                         guard let self, self.device == nil else { return }
                         self.updateVirtualDeviceForBLE()
                     }
                 } else if self.isBLEEnabled && self.isBLEAutoConnectEnabled
                             && !UserDefaults.standard.isManuallyDisconnected {
-                    print("[state] Wi-Fi connection lost — looking for the phone over Bluetooth")
+                    ForkLog.link("Wi-Fi connection lost; no Bluetooth link yet, looking for the phone")
                     BLECentralManager.shared.isManuallyDisconnected = false
                     BLECentralManager.shared.startScanning()
+                } else {
+                    ForkLog.link("Wi-Fi connection lost; not using Bluetooth (Bluetooth on: \(self.isBLEEnabled), auto-connect: \(self.isBLEAutoConnectEnabled), you disconnected: \(UserDefaults.standard.isManuallyDisconnected))")
                 }
             }
         }

@@ -32,6 +32,16 @@ class BLECentralManager: NSObject, ObservableObject {
     @Published var connectingDeviceUUID: String? = nil
     
     var isManuallyDisconnected = false
+    /// Fork: the last reason a found device was passed over, so each reason is logged once.
+    private var lastSkip: String?
+
+    private func logSkip(_ reason: String, _ name: String) {
+        let line = "Not connecting to \(name): \(reason)"
+        guard line != lastSkip else { return }
+        lastSkip = line
+        ForkLog.ble(line)
+    }
+
     /// Fork: logs an unreadable signal strength once per link instead of every read.
     private var loggedRSSIFailure = false
     
@@ -92,13 +102,13 @@ class BLECentralManager: NSObject, ObservableObject {
         let status = connectionStatus
         guard status == .connected || status == .authenticated else {
             if AppState.shared.isBLEAutoConnectEnabled && !isManuallyDisconnected {
-                print("[BLE] Mac woke up; scanning for the phone")
+                ForkLog.ble("Mac woke up; scanning for the phone")
                 startScanning()
             }
             return
         }
         guard let peripheral = discoveredPeripheral, peripheral.state == .connected else {
-            print("[BLE] Mac woke up and the Bluetooth link is gone; looking for the phone again")
+            ForkLog.ble("Mac woke up and the Bluetooth link is gone; looking for the phone again")
             if let peripheral = discoveredPeripheral {
                 // macOS may never report this disconnect, so run the same cleanup now; it
                 // clears the Bluetooth device from the app and starts scanning again.
@@ -110,7 +120,7 @@ class BLECentralManager: NSObject, ObservableObject {
             }
             return
         }
-        print("[BLE] Mac woke up; waiting up to \(Int(Self.wakeCheckSeconds))s to hear from the phone")
+        ForkLog.ble("Mac woke up; waiting up to \(Int(Self.wakeCheckSeconds))s to hear from the phone")
         resetWatchdog(timeout: Self.wakeCheckSeconds)
         peripheral.readRSSI()
     }
@@ -132,12 +142,15 @@ class BLECentralManager: NSObject, ObservableObject {
     }
 
     func startScanning() {
-        guard centralManager.state == .poweredOn else { return }
+        guard centralManager.state == .poweredOn else {
+            ForkLog.ble("Not scanning: Bluetooth isn't on (state \(centralManager.state.rawValue))")
+            return
+        }
         
         // Fork: scans while Wi-Fi is connected too, to set up the standby link (BLEStandbyPolicy).
         guard !isConnected else { return }
 
-        print("[BLE] Starting scan...")
+        ForkLog.ble("Starting scan...")
         connectionStatus = .scanning
         
         centralManager.stopScan()
@@ -233,7 +246,7 @@ class BLECentralManager: NSObject, ObservableObject {
             return
         }
         guard let sealed = secure.seal(message, channel: characteristicUUID.uuidString) else {
-            print("[BLE] Not sent on \(characteristicUUID): the link isn't encrypted yet")
+            ForkLog.ble("Not sent on \(characteristicUUID): the link isn't encrypted yet")
             return
         }
         sendPackets(characteristicUUID: characteristicUUID, message: sealed)
@@ -247,7 +260,7 @@ class BLECentralManager: NSObject, ObservableObject {
         let length = peripheral.maximumWriteValueLength(for: .withoutResponse)
         let packets = BLEPacketing.split(message, maxPacketLength: length)
         guard !packets.isEmpty else {
-            if !message.isEmpty { print("[BLE] Message too large for Bluetooth, not sent (\(message.count) bytes)") }
+            if !message.isEmpty { ForkLog.ble("Message too large for Bluetooth, not sent (\(message.count) bytes)") }
             return
         }
         guard char.properties.contains(.writeWithoutResponse) else {
@@ -256,7 +269,7 @@ class BLECentralManager: NSObject, ObservableObject {
             return
         }
         guard pendingWrites.count + packets.count <= Self.maxPendingWrites else {
-            print("[BLE] Send queue full, message dropped")
+            ForkLog.ble("Send queue full, message dropped")
             return
         }
         pendingWrites.append(contentsOf: packets.map { (uuid: characteristicUUID, packet: $0) })
@@ -300,18 +313,18 @@ class BLECentralManager: NSObject, ObservableObject {
     func connectManually(toUuid uuidStr: String) {
         let token = UserDefaults.standard.string(forKey: "bleAuthToken") ?? ""
         if token.isEmpty {
-            print("[BLE] Cannot connect manually: Devices have never been paired via QR/Wi-Fi before.")
+            ForkLog.ble("Cannot connect manually: Devices have never been paired via QR/Wi-Fi before.")
             return
         }
         
         guard connectionStatus == .disconnected || connectionStatus == .scanning else {
-            print("[BLE] Already connecting or connected (status: \(connectionStatus))")
+            ForkLog.ble("Already connecting or connected (status: \(connectionStatus))")
             return
         }
         
         guard let record = discoveredPeripherals[uuidStr] else { return }
         let peripheral = record.peripheral
-        print("[BLE] Manual connection requested for \(peripheral.name ?? "Unknown")")
+        ForkLog.ble("Manual connection requested for \(peripheral.name ?? "Unknown")")
         
         isManuallyDisconnected = false
         discoveredPeripheral = peripheral
@@ -327,7 +340,7 @@ class BLECentralManager: NSObject, ObservableObject {
         connectionTimer?.invalidate()
         connectionTimer = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: false) { [weak self] _ in
             guard let self = self else { return }
-            print("[BLE] Manual connection timed out, cancelling...")
+            ForkLog.ble("Manual connection timed out, cancelling...")
             if let p = self.discoveredPeripheral {
                 p.delegate = nil
                 self.centralManager.cancelPeripheralConnection(p)
@@ -346,7 +359,7 @@ class BLECentralManager: NSObject, ObservableObject {
         DispatchQueue.main.async { [weak self] in
             self?.watchdogTimer?.invalidate()
             self?.watchdogTimer = Timer.scheduledTimer(withTimeInterval: timeout, repeats: false) { [weak self] _ in
-                print("[BLE] Heartbeat timeout (\(Int(timeout))s), disconnecting...")
+                ForkLog.ble("Heartbeat timeout (\(Int(timeout))s), disconnecting...")
                 // Fork: not a manual disconnect, so auto-connect tries again.
                 self?.drop(reason: "no heartbeat", ignore: false)
             }
@@ -358,11 +371,11 @@ extension BLECentralManager: CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         if central.state == .poweredOn {
             if AppState.shared.isBLEEnabled {
-                print("[BLE] Bluetooth powered on, starting scan")
+                ForkLog.ble("Bluetooth powered on, starting scan")
                 startScanning()
             }
         } else {
-            print("[BLE] Bluetooth state changed: \(central.state.rawValue)")
+            ForkLog.ble("Bluetooth state changed: \(central.state.rawValue)")
             connectionStatus = .disconnected
         }
     }
@@ -373,33 +386,38 @@ extension BLECentralManager: CBCentralManagerDelegate {
         let uuidStr = peripheral.identifier.uuidString
         let isNewDevice = discoveredPeripherals[uuidStr] == nil
         if isNewDevice {
-            print("[BLE] Discovered \(name) with RSSI: \(RSSI), Services: \(serviceUUIDs.map { $0.uuidString }.joined(separator: ", "))")
+            ForkLog.ble("Discovered \(name) with RSSI: \(RSSI), Services: \(serviceUUIDs.map { $0.uuidString }.joined(separator: ", "))")
         }
         
         DispatchQueue.main.async {
             self.discoveredPeripherals[uuidStr] = BLEDiscoveryRecord(peripheral: peripheral, lastSeen: Date())
         }
         
-        // Auto connect if enabled and not manually disconnected
-        if AppState.shared.isBLEAutoConnectEnabled && !isManuallyDisconnected {
-            guard connectionStatus == .disconnected || connectionStatus == .scanning else { return }
-            guard discoveredPeripheral == nil else { return }
+        // Fork: every reason to pass a device over is logged (once per change), so a phone that
+        // is found but never connected shows why.
+        guard AppState.shared.isBLEAutoConnectEnabled else { logSkip("auto-connect is off in settings", name); return }
+        guard !isManuallyDisconnected else { logSkip("you pressed Disconnect; a Wi-Fi connection or Connect turns it back on", name); return }
+        do {
+            guard connectionStatus == .disconnected || connectionStatus == .scanning else { logSkip("already \(connectionStatus)", name); return }
+            guard discoveredPeripheral == nil else { logSkip("busy with another device", name); return }
 
             // Fork: connects while Wi-Fi works too (standby link), but skips a device that turned
             // out not to be the main phone (the Pad shares the pairing key).
-            if ignoredPeripherals.isIgnored(uuidStr, at: Date()) { return }
+            if ignoredPeripherals.isIgnored(uuidStr, at: Date()) { logSkip("skipped for a while (not the main phone, or an old macOS pairing)", name); return }
             
             let token = UserDefaults.standard.string(forKey: "bleAuthToken") ?? ""
             if token.isEmpty {
+                logSkip("never paired over Wi-Fi on this Mac, so there is no key", name)
                 return
             }
+            lastSkip = nil
             
             discoveredPeripheral = peripheral
             centralManager.stopScan()
             scanTimer?.invalidate()
             scanTimer = nil
             
-            print("[BLE] Attempting auto-connect to \(name)...")
+            ForkLog.ble("Attempting auto-connect to \(name)...")
             centralManager.connect(peripheral, options: [
                 CBConnectPeripheralOptionNotifyOnDisconnectionKey: true
             ])
@@ -408,7 +426,7 @@ extension BLECentralManager: CBCentralManagerDelegate {
             connectionTimer?.invalidate()
             connectionTimer = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: false) { [weak self] _ in
                 guard let self = self else { return }
-                print("[BLE] Connection timed out, cancelling and retrying...")
+                ForkLog.ble("Connection timed out, cancelling and retrying...")
                 if let p = self.discoveredPeripheral {
                     p.delegate = nil
                     self.centralManager.cancelPeripheralConnection(p)
@@ -441,7 +459,7 @@ extension BLECentralManager: CBCentralManagerDelegate {
         secure.reset()
         let name = peripheral.name ?? "Unknown Device"
         let maxWrite = peripheral.maximumWriteValueLength(for: .withoutResponse)
-        print("[BLE] Connected to \(name), Max Write Length: \(maxWrite)")
+        ForkLog.ble("Connected to \(name), Max Write Length: \(maxWrite)")
         connectionStatus = .connected
         peripheral.delegate = self
         peripheral.discoverServices(BLEConstants.allServices)
@@ -454,7 +472,7 @@ extension BLECentralManager: CBCentralManagerDelegate {
         connectionTimer?.invalidate()
         connectionTimer = nil
         connectingDeviceUUID = nil
-        print("[BLE] Failed to connect: \(error?.localizedDescription ?? "Unknown error")")
+        ForkLog.ble("Failed to connect: \(error?.localizedDescription ?? "Unknown error")")
         // Fork: AirSync's own Bluetooth link needs no pairing, but once the phone is paired with
         // the Mac in System Settings (for calls or audio), macOS uses that pairing for every
         // link to it. After the phone forgets it, macOS refuses to connect until the Mac forgets
@@ -485,7 +503,7 @@ extension BLECentralManager: CBCentralManagerDelegate {
         watchdogTimer?.invalidate()
         watchdogTimer = nil
         
-        print("[BLE] Disconnected: \(error?.localizedDescription ?? "clean")")
+        ForkLog.ble("Disconnected: \(error?.localizedDescription ?? "clean")")
         identityPending = false
         reportedIdentity = nil
         identityTimer?.invalidate()
@@ -519,7 +537,7 @@ extension BLECentralManager: CBCentralManagerDelegate {
 extension BLECentralManager: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         if let error = error {
-            print("[BLE] Error discovering services: \(error.localizedDescription)")
+            ForkLog.ble("Error discovering services: \(error.localizedDescription)")
             return
         }
         guard let rawServices = peripheral.services as NSArray? else { return }
@@ -534,29 +552,29 @@ extension BLECentralManager: CBPeripheralDelegate {
     
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         if let error = error {
-            print("[BLE] Error discovering characteristics for \(service.uuid): \(error.localizedDescription)")
+            ForkLog.ble("Error discovering characteristics for \(service.uuid): \(error.localizedDescription)")
             return
         }
         guard let rawChars = service.characteristics as NSArray? else { return }
         let validChars = rawChars.compactMap { $0 as? CBCharacteristic }
-        print("[BLE] Discovered \(validChars.count) characteristics for service \(service.uuid)")
+        ForkLog.ble("Discovered \(validChars.count) characteristics for service \(service.uuid)")
         for char in validChars {
             characteristics[char.uuid] = char
             
             if char.properties.contains(.notify) && !char.isNotifying {
-                print("[BLE] Subscribing to \(char.uuid)")
+                ForkLog.ble("Subscribing to \(char.uuid)")
                 peripheral.setNotifyValue(true, for: char)
             }
         }
         
         discoveredServices.insert(service.uuid)
-        print("[BLE] Services discovered: \(discoveredServices.count)/\(expectedServiceCount)")
+        ForkLog.ble("Services discovered: \(discoveredServices.count)/\(expectedServiceCount)")
         
         // Attempt auth once after expected services are discovered and auth characteristic is ready
         if discoveredServices.count >= expectedServiceCount && !hasAttemptedAuth {
             if characteristics[BLEConstants.charAuthToken] != nil {
                 hasAttemptedAuth = true
-                print("[BLE] All services discovered, attempting authentication...")
+                ForkLog.ble("All services discovered, attempting authentication...")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                     self?.attemptAuthentication()
                 }
@@ -570,11 +588,11 @@ extension BLECentralManager: CBPeripheralDelegate {
         guard connectionStatus == .connected else { return }
         let paired = !(UserDefaults.standard.string(forKey: "bleAuthToken") ?? "").isEmpty
         guard paired, let key = WebSocketServer.shared.symmetricKey else {
-            print("[BLE] Never paired over Wi-Fi, so there is no shared key; disconnecting")
+            ForkLog.ble("Never paired over Wi-Fi, so there is no shared key; disconnecting")
             disconnect()
             return
         }
-        print("[BLE] Starting encrypted handshake...")
+        ForkLog.ble("Starting encrypted handshake...")
         reportedIdentity = nil
         let hello = secure.begin(sharedKey: key)
         sendPackets(characteristicUUID: BLEConstants.charAuthToken, message: hello)
@@ -587,7 +605,7 @@ extension BLECentralManager: CBPeripheralDelegate {
         case .authenticated:
             didAuthenticate()
         case .failed:
-            print("[BLE] Encrypted handshake failed: the phone has another key or an app without Bluetooth encryption")
+            ForkLog.ble("Encrypted handshake failed: the phone has another key or an app without Bluetooth encryption")
             connectionStatus = .connected
             disconnect()
         case .ignored:
@@ -597,7 +615,7 @@ extension BLECentralManager: CBPeripheralDelegate {
     
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         if let error = error {
-            print("[BLE] Error updating value for characteristic \(characteristic.uuid): \(error.localizedDescription)")
+            ForkLog.ble("Error updating value for characteristic \(characteristic.uuid): \(error.localizedDescription)")
             return
         }
         resetWatchdog()
@@ -612,7 +630,7 @@ extension BLECentralManager: CBPeripheralDelegate {
         case BLEConstants.charBatteryLevel:
             guard isAuthenticated, let message = assembleAndOpen(uuid: characteristic.uuid, data: data), let first = message.first else { return }
             let level = Int(first)
-            print("[BLE] Received Android Battery: \(level)%")
+            ForkLog.ble("Received Android Battery: \(level)%")
             DispatchQueue.main.async {
                 if AppState.shared.status == nil {
                     AppState.shared.status = DeviceStatus(battery: DeviceStatus.Battery(level: level, isCharging: false), isPaired: true, music: nil)
@@ -652,11 +670,11 @@ extension BLECentralManager: CBPeripheralDelegate {
             evaluateIdentity(reported)
             return
         }
-        print("[BLE] Handshake passed; waiting for the device's id")
+        ForkLog.ble("Handshake passed; waiting for the device's id")
         identityTimer?.invalidate()
         identityTimer = Timer.scheduledTimer(withTimeInterval: BLEStandbyPolicy.identityTimeout, repeats: false) { [weak self] _ in
             guard let self, self.identityPending else { return }
-            print("[BLE] The device didn't say which device it is; disconnecting")
+            ForkLog.ble("The device didn't say which device it is; disconnecting")
             self.drop(reason: "no device id", ignore: true)
         }
     }
@@ -683,7 +701,7 @@ extension BLECentralManager: CBPeripheralDelegate {
             identityTimer = nil
             if !isAuthenticated { confirmDevice() }
         case .drop:
-            print("[BLE] Connected device isn't the main phone; disconnecting and skipping it for a while")
+            ForkLog.ble("Connected device isn't the main phone; disconnecting and skipping it for a while")
             identityPending = false
             // Fork: tell the device so it stops advertising for a while. A tablet changes its
             // Bluetooth address, so the Mac's own skip list alone can't keep it from coming back,
@@ -700,7 +718,7 @@ extension BLECentralManager: CBPeripheralDelegate {
     /// Disconnects without counting as the user's choice, so auto-connect looks again. With
     /// `ignore`, this device is skipped for a while.
     func drop(reason: String, ignore: Bool) {
-        print("[BLE] Dropping the Bluetooth link: \(reason)")
+        ForkLog.ble("Dropping the Bluetooth link: \(reason)")
         identityPending = false
         reportedIdentity = nil
         identityTimer?.invalidate()
@@ -736,7 +754,7 @@ extension BLECentralManager: CBPeripheralDelegate {
 
     /// The device is the main phone (or no main phone is known yet): the link is usable.
     private func confirmDevice() {
-        print("[BLE] Auth Success!")
+        ForkLog.ble("Auth Success!")
         connectionStatus = .authenticated
         let rawName = discoveredPeripheral?.name
         let devName = AppState.getPreferredDeviceName(fallback: rawName)
@@ -767,33 +785,33 @@ extension BLECentralManager: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
         if let error = error {
-            print("[BLE] Error writing value to characteristic \(characteristic.uuid): \(error.localizedDescription)")
+            ForkLog.ble("Error writing value to characteristic \(characteristic.uuid): \(error.localizedDescription)")
         }
     }
     
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         if let error = error {
-            print("[BLE] Error updating notification state for characteristic \(characteristic.uuid): \(error.localizedDescription)")
+            ForkLog.ble("Error updating notification state for characteristic \(characteristic.uuid): \(error.localizedDescription)")
         } else {
-            print("[BLE] Notification state updated for \(characteristic.uuid): \(characteristic.isNotifying)")
+            ForkLog.ble("Notification state updated for \(characteristic.uuid): \(characteristic.isNotifying)")
         }
     }
     
     func peripheral(_ peripheral: CBPeripheral, didDiscoverDescriptorsFor characteristic: CBCharacteristic, error: Error?) {
         if let error = error {
-            print("[BLE] Error discovering descriptors for \(characteristic.uuid): \(error.localizedDescription)")
+            ForkLog.ble("Error discovering descriptors for \(characteristic.uuid): \(error.localizedDescription)")
         }
     }
     
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor descriptor: CBDescriptor, error: Error?) {
         if let error = error {
-            print("[BLE] Error updating value for descriptor \(descriptor.uuid): \(error.localizedDescription)")
+            ForkLog.ble("Error updating value for descriptor \(descriptor.uuid): \(error.localizedDescription)")
         }
     }
     
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor descriptor: CBDescriptor, error: Error?) {
         if let error = error {
-            print("[BLE] Error writing value for descriptor \(descriptor.uuid): \(error.localizedDescription)")
+            ForkLog.ble("Error writing value for descriptor \(descriptor.uuid): \(error.localizedDescription)")
         }
     }
     
@@ -809,7 +827,7 @@ extension BLECentralManager: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
         let ours = Set(BLEConstants.allServices)
         let changed = Set(invalidatedServices.map(\.uuid)).intersection(ours)
-        print("[BLE] Services invalidated: \(invalidatedServices.map { $0.uuid.uuidString })")
+        ForkLog.ble("Services invalidated: \(invalidatedServices.map { $0.uuid.uuidString })")
         guard !changed.isEmpty, peripheral === discoveredPeripheral, peripheral.state == .connected else { return }
         characteristics = characteristics.filter { _, char in
             guard let service = char.service else { return false }
@@ -817,7 +835,7 @@ extension BLECentralManager: CBPeripheralDelegate {
         }
         requestedServices.subtract(changed)
         discoveredServices.subtract(changed)
-        print("[BLE] Finding changed services again: \(changed.map(\.uuidString))")
+        ForkLog.ble("Finding changed services again: \(changed.map(\.uuidString))")
         peripheral.discoverServices(Array(changed))
     }
     
@@ -829,7 +847,7 @@ extension BLECentralManager: CBPeripheralDelegate {
             // by the heartbeat watchdog instead (40 s after wake, 120 s otherwise).
             if !loggedRSSIFailure {
                 loggedRSSIFailure = true
-                print("[BLE] Signal strength can't be read on this link (\(error.localizedDescription)); keeping the link, the heartbeat decides")
+                ForkLog.ble("Signal strength can't be read on this link (\(error.localizedDescription)); keeping the link, the heartbeat decides")
             }
             return
         }
@@ -851,7 +869,7 @@ extension BLECentralManager: CBPeripheralDelegate {
         assemblers[uuid] = assembler
         guard let frame else { return nil }
         guard let message = secure.open(frame, channel: uuid.uuidString) else {
-            print("[BLE] Dropped a message on \(uuid) that isn't sealed for this connection")
+            ForkLog.ble("Dropped a message on \(uuid) that isn't sealed for this connection")
             return nil
         }
         return message
@@ -860,7 +878,7 @@ extension BLECentralManager: CBPeripheralDelegate {
     private func handleChunkedUpdate(uuid: CBUUID, data: Data) {
         guard let message = assembleAndOpen(uuid: uuid, data: data),
               let completePayload = String(data: message, encoding: .utf8) else { return }
-        print("[BLE] Received complete chunked payload for \(uuid)")
+        ForkLog.ble("Received complete chunked payload for \(uuid)")
 
         // Route to BLETransportBridge
         BLETransportBridge.shared.handleIncoming(uuid: uuid, payload: completePayload)

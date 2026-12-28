@@ -108,7 +108,7 @@ extension WebSocketServer {
     func clearDeviceWithoutSession(reason: String) {
         DispatchQueue.main.async {
             guard AppState.shared.device?.isRegularConnection == true else { return }
-            print("[websocket] Clearing the Wi-Fi device: \(reason)")
+            ForkLog.link("Clearing the Wi-Fi device: \(reason)")
             AppState.shared.disconnectDevice(manual: false)
         }
     }
@@ -121,6 +121,7 @@ extension WebSocketServer {
         networkWasDown = false
         let hasSessions = !activeSessions.isEmpty
         lock.unlock()
+        if wasDown { ForkLog.link("Mac network is back (Wi-Fi sessions open: \(hasSessions))") }
 
         let restartScheduled = checkNetworkChange()
         guard wasDown, !restartScheduled else { return }
