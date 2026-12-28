@@ -355,13 +355,25 @@ class BLECentralManager: NSObject, ObservableObject {
         }
     }
     
-    private func resetWatchdog(timeout: TimeInterval = 120.0) {
+    /// Fork: how long a device may take from connecting to passing the handshake and saying it
+    /// is the main phone. A far or wrong device (the Pad at -95 dBm) held the only slot for the
+    /// full 120 s before.
+    static let handshakeSeconds: TimeInterval = 20
+
+    private func resetWatchdog(timeout explicitTimeout: TimeInterval? = nil) {
+        let authenticated = isAuthenticated
+        let timeout = explicitTimeout ?? (authenticated ? 120.0 : Self.handshakeSeconds)
         DispatchQueue.main.async { [weak self] in
             self?.watchdogTimer?.invalidate()
             self?.watchdogTimer = Timer.scheduledTimer(withTimeInterval: timeout, repeats: false) { [weak self] _ in
-                ForkLog.ble("Heartbeat timeout (\(Int(timeout))s), disconnecting...")
                 // Fork: not a manual disconnect, so auto-connect tries again.
-                self?.drop(reason: "no heartbeat", ignore: false)
+                if authenticated {
+                    ForkLog.ble("Heartbeat timeout (\(Int(timeout))s), disconnecting...")
+                    self?.drop(reason: "no heartbeat", ignore: false)
+                } else {
+                    ForkLog.ble("The device didn't finish connecting within \(Int(timeout))s, disconnecting")
+                    self?.drop(reason: "didn't finish connecting", ignore: false)
+                }
             }
         }
     }
@@ -756,6 +768,7 @@ extension BLECentralManager: CBPeripheralDelegate {
     private func confirmDevice() {
         ForkLog.ble("Auth Success!")
         connectionStatus = .authenticated
+        resetWatchdog()
         let rawName = discoveredPeripheral?.name
         let devName = AppState.getPreferredDeviceName(fallback: rawName)
         connectedDeviceName = devName
