@@ -751,7 +751,7 @@ When the main device sends `call_event`, the Mac copies it unchanged to every cl
 
 ### 20. Mac Controls from the Main Device (fork)
 
-**Direction:** device → Mac, as `remoteControl` actions (main device only; peers can't send `remoteControl`)
+**Direction:** device → Mac, as `remoteControl` actions (any connected device)
 
 ```json
 {"type": "remoteControl", "data": {"action": "lock_screen"}}
@@ -1439,7 +1439,7 @@ Code: `Core/FeatureLogic/BLEStandbyPolicy.swift` (tested), `BLECentralManager`, 
 
 **After sleep (fork).** A Bluetooth link from before sleep often dies while the Mac sleeps, and macOS can be slow to report it, so the Mac kept showing the phone as connected, refused a manual connect and didn't scan. On wake, `BLECentralManager.checkLinkAfterWake()` runs the normal disconnect cleanup at once when the peripheral is no longer connected, and otherwise gives the link `wakeCheckSeconds` (40 s) to be heard from (the phone's heartbeat comes every 5 s without Wi-Fi, 30 s with it) and reads its signal strength; a failed read drops it. The Wi-Fi server checks its sessions from before sleep three seconds after wake instead of waiting for the next ping.
 
-**Takeover without Wi-Fi (fork).** Three things kept Bluetooth from taking over when Wi-Fi went away. (1) A server restart dropped the Wi-Fi session without the disconnect callback, so the app kept showing the device ("Looking for…") with nothing behind it: `stop()` now clears a device shown over Wi-Fi, and a 10 s check clears one that has had no Wi-Fi session for two checks. (2) A tablet passes the handshake (every paired device shares the key) but isn't the main phone, and it changes its Bluetooth address, so the Mac's skip list didn't hold and each round kept the Mac from finding the phone: the Mac now sends it a sealed `bleNotMain`, after which the tablet stops advertising for a while (Android). (3) Only a device that lists `calls` (or lists no capabilities, like a stock app) becomes the Bluetooth main device, so a tablet that was main for a while can't lock the phone out. A non-main device stays quiet for 10 minutes and still connects over Wi-Fi (Android).
+**Takeover without Wi-Fi (fork).** Three things kept Bluetooth from taking over when Wi-Fi went away. (1) A server restart dropped the Wi-Fi session without the disconnect callback, so the app kept showing the device ("Looking for…") with nothing behind it: `stop()` now clears a device shown over Wi-Fi, and a 10 s check clears one that has had no Wi-Fi session for two checks. (2) A tablet passes the handshake (every paired device shares the key) but isn't the main phone, and it changes its Bluetooth address, so the Mac's skip list didn't hold and each round kept the Mac from finding the phone: tablets no longer offer Bluetooth at all (Android), and the Mac sends any other non-main device a sealed `bleNotMain`, which ends the link on both sides. (3) Only a device that lists `calls` (or lists no capabilities, like a stock app) becomes the Bluetooth main device, so a tablet that was main for a while can't lock the phone out.
 
 ## 27. Sending files over the AirSync connection (fork)
 

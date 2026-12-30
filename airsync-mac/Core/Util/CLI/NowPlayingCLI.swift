@@ -65,6 +65,16 @@ class NowPlayingCLI {
 
     private var isStreamingActive = false
     private var retryCount = 0
+    /// The one relaunch waiting to run. Every device change starts streaming again; without this
+    /// each start with media-control missing added another endless chain of retries.
+    private var pendingRelaunch: DispatchWorkItem?
+
+    private func relaunch(after delay: TimeInterval) {
+        pendingRelaunch?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.launchStreamProcess() }
+        pendingRelaunch = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
 
     // Fork: the stream's bytes arrive on a file-handle queue while the main thread starts and stops
     // the process. Both used to touch one buffer, which crashed the app when a reconnect restarted
@@ -93,6 +103,8 @@ class NowPlayingCLI {
         self.isStreamingActive = false
         self.retryCount = 0
         self.onUpdateHandler = nil
+        pendingRelaunch?.cancel()
+        pendingRelaunch = nil
         terminateStreamProcess()
     }
 
@@ -115,6 +127,8 @@ class NowPlayingCLI {
     }
 
     private func launchStreamProcess() {
+        pendingRelaunch?.cancel()
+        pendingRelaunch = nil
         guard isStreamingActive else { return }
 
         guard let binPath = resolveBinaryPath() else {
@@ -123,11 +137,7 @@ class NowPlayingCLI {
                 self?.onUpdateHandler?(nil)
             }
             // Fork: look again later, so installing it from Homebrew works without a restart
-            let delay = HelperRestartPolicy.delay(forAttempt: HelperRestartPolicy.quickRetries + 1)
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self, self.streamProcess == nil else { return }
-                self.launchStreamProcess()
-            }
+            relaunch(after: HelperRestartPolicy.delay(forAttempt: HelperRestartPolicy.quickRetries + 1))
             return
         }
 
@@ -166,9 +176,7 @@ class NowPlayingCLI {
                 if self.retryCount == HelperRestartPolicy.quickRetries + 1 {
                     self.onUpdateHandler?(nil)
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                    self.launchStreamProcess()
-                }
+                self.relaunch(after: delay)
             }
         }
 
@@ -182,10 +190,7 @@ class NowPlayingCLI {
             print("[now-playing] Failed to launch media-control stream:", error)
             process.terminationHandler = nil
             retryCount += 1
-            let delay = HelperRestartPolicy.delay(forAttempt: retryCount)
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                self?.launchStreamProcess()
-            }
+            relaunch(after: HelperRestartPolicy.delay(forAttempt: retryCount))
         }
     }
 
@@ -257,8 +262,6 @@ class NowPlayingCLI {
     func play() { runCommand("play") }
     func pause() { runCommand("pause") }
     func toggle() { runCommand("toggle-play-pause") }
-    /// Fork: whether the media-control tool is installed, so controls can go through it.
-    var canControl: Bool { resolveBinaryPath() != nil }
     func next() { runCommand("next-track") }
     func previous() { runCommand("previous-track") }
     func stop() { runCommand("stop") }

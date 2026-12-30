@@ -50,8 +50,9 @@ nonisolated final class CallAudioEngine: @unchecked Sendable {
         }
     }
 
-    /// Opens the microphone; `onFrame` gets it in whole 20 ms frames.
-    func start(onFrame: @escaping @Sendable (Data) -> Void) throws {
+    /// Opens the microphone; `onFrame` gets it in whole 20 ms frames. `onFailure` is called when
+    /// the audio stops for good later on (a headset change it couldn't recover from).
+    func start(onFrame: @escaping @Sendable (Data) -> Void, onFailure: @escaping @Sendable () -> Void) throws {
         self.onFrame = onFrame
         try engine.inputNode.setVoiceProcessingEnabled(true)
         try connect()
@@ -68,6 +69,7 @@ nonisolated final class CallAudioEngine: @unchecked Sendable {
                 try self.connect()
             } catch {
                 print("[call-audio] The Mac's audio didn't restart: \(error)")
+                onFailure()
             }
         }
     }

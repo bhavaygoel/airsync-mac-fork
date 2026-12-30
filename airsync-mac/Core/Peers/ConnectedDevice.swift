@@ -10,7 +10,8 @@ struct ConnectedDevice: Equatable, Identifiable {
     enum Role: String, Equatable {
         /// The device the rest of the app works with: notifications, calls, mirroring, ADB.
         case primary
-        /// An extra device that only takes part in clipboard sync.
+        /// An extra device: clipboard, its notifications, Mac controls and files, but not calls,
+        /// mirroring or ADB.
         case peer
     }
 

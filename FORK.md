@@ -1,9 +1,9 @@
 # AirSync personal fork
 
-Private fork of [AirSync for Mac](https://github.com/sameerasw/airsync-mac) for personal use.
+Personal fork of [AirSync for Mac](https://github.com/sameerasw/airsync-mac) for personal use.
 The licence (MPL-2.0 with Additional Terms, see `LICENSE`) allows modifying and building it for
-your own use but **not sharing modified builds in any form**, so this repository stays private
-and CI never uploads a built app.
+your own use but **not sharing modified builds in any form**, so built apps are never
+shared or published, and CI never uploads one.
 
 ## What differs from upstream
 

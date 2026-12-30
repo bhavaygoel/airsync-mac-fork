@@ -210,9 +210,7 @@ final class DirectFileSender: ObservableObject {
         pending = []
         session = nil
         // Copies staged for Quick Share by the share menu are ours to remove now.
-        for url in allURLs where url.pathComponents.contains("AirSyncShares") {
-            try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
-        }
+        StagedShareFiles.remove(sent: allURLs)
         allURLs = []
         state = newState
     }
