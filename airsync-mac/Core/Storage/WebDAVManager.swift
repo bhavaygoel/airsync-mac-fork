@@ -16,15 +16,27 @@ class WebDAVManager {
         .appendingPathComponent("Library/Caches/com.airsync.mac/AndroidVolume")
     
     private(set) var isMounted = false
+
+    /// Fork: the main device's way in for this connection, from its handshake. Main thread only.
+    var offer: FileAccessOffer?
+    /// Fork: the address mounted or being mounted. A phone that reconnects brings a new one, which
+    /// replaces the old mount. Main thread only.
+    private var mountedURL: String?
+    /// Fork: one mount or unmount at a time, in order (they ran side by side before).
+    private let queue = DispatchQueue(label: "com.airsync.webdav", qos: .userInitiated)
     
     private init() {}
     
-    func mount(ipAddress: String, port: Int = 9081, volumeName: String = "Android") {
-        guard !isMounted else { return }
+    func mount(ipAddress: String) {
+        guard let offer else {
+            print("[webdav] Not mounting: this device didn't offer its files")
+            return
+        }
+        let finalUrl = offer.url(host: ipAddress)
+        guard mountedURL != finalUrl else { return }
+        mountedURL = finalUrl
         
-        let urlString = "http://\(ipAddress):\(port)/"
-        
-        DispatchQueue.global(qos: .userInitiated).async {
+        queue.async {
             // 1. Force unmount and clean directory
             self.unmountSilently()
             
@@ -38,10 +50,7 @@ class WebDAVManager {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/sbin/mount_webdav")
                 
-                // WebDAV URLs should have a trailing slash for the root
-                let finalUrl = urlString.hasSuffix("/") ? urlString : "\(urlString)/"
-                
-                print("[webdav] Attempting to mount \(finalUrl) to \(self.mountPoint.path)")
+                print("[webdav] Attempting to mount \(ipAddress) to \(self.mountPoint.path)")
                 
                 // Revert to simple command that works
                 process.arguments = [finalUrl, self.mountPoint.path]
@@ -57,15 +66,25 @@ class WebDAVManager {
                     }
                 } else {
                     print("[webdav] Failed to mount WebDAV volume. Status: \(process.terminationStatus)")
+                    self.forgetMount(of: finalUrl)
                 }
             } catch {
                 print("[webdav] Error in mount process: \(error)")
+                self.forgetMount(of: finalUrl)
             }
+        }
+    }
+
+    /// Lets the next attempt try the same address again.
+    private func forgetMount(of url: String) {
+        DispatchQueue.main.async {
+            if self.mountedURL == url { self.mountedURL = nil }
         }
     }
     
     func unmount() {
-        DispatchQueue.global(qos: .userInitiated).async {
+        mountedURL = nil
+        queue.async {
             self.unmountSilently()
             self.isMounted = false
             DispatchQueue.main.async {

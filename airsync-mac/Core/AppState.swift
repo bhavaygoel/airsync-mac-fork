@@ -252,7 +252,7 @@ class AppState: ObservableObject {
 
                 // Mount WebDAV volume
                 if newDevice.isRegularConnection && isPlus && isFileAccessEnabled {
-                    WebDAVManager.shared.mount(ipAddress: newDevice.ipAddress, port: 9081, volumeName: newDevice.name)
+                    WebDAVManager.shared.mount(ipAddress: newDevice.ipAddress)
                 }
             } else {
                 isAndroidLocked = false
@@ -895,7 +895,7 @@ class AppState: ObservableObject {
                 UserDefaults.standard.set(isFileAccessEnabled, forKey: "isFileAccessEnabled")
                 if isFileAccessEnabled {
                     if let newDevice = device, newDevice.isRegularConnection {
-                        WebDAVManager.shared.mount(ipAddress: newDevice.ipAddress, port: 9081, volumeName: newDevice.name)
+                        WebDAVManager.shared.mount(ipAddress: newDevice.ipAddress)
                     }
                 } else {
                     WebDAVManager.shared.unmount()
