@@ -715,9 +715,8 @@ extension BLECentralManager: CBPeripheralDelegate {
         case .drop:
             ForkLog.ble("Connected device isn't the main phone; disconnecting and skipping it for a while")
             identityPending = false
-            // Fork: tell the device so it stops advertising for a while. A tablet changes its
-            // Bluetooth address, so the Mac's own skip list alone can't keep it from coming back,
-            // and each round blocks the Mac from finding the phone.
+            // Fork: tell the device, so it ends the session too instead of waiting for a
+            // disconnect that macOS may never send.
             if let notMain = try? JSONSerialization.data(withJSONObject: ["type": Self.notMainType, "data": [String: Any]()]) {
                 sendSealed(characteristicUUID: BLEConstants.charMessageWrite, message: notMain)
             }
