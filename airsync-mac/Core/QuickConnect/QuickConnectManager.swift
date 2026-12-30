@@ -104,8 +104,8 @@ class QuickConnectManager: ObservableObject {
             return
         }
         
-        // Pick best IP: prefer local (non-100.x) over VPN
-        let bestIP = discoveredDevice.ips.first(where: { !$0.hasPrefix("100.") && $0 != "Bluetooth LE" }) ?? discoveredDevice.ips.first(where: { $0 != "Bluetooth LE" }) ?? ""
+        // Fork: the address on this Mac's own network first, VPN addresses last (PhoneAddressOrder)
+        let bestIP = PhoneAddressPicker.best(discoveredDevice.ips) ?? ""
         
         // Convert DiscoveredDevice to Device model
         let device = Device(
