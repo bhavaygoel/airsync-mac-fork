@@ -69,7 +69,7 @@ class DiscoveryManager: ObservableObject {
     
     func updateAvailableWifiDevice() {
         guard let detected = evaluateAvailableWifiDeviceForCurrentBLE(),
-              let bestIP = detected.ips.first(where: { $0 != "Bluetooth LE" && $0 != "Nearby" && !$0.isEmpty }) else {
+              let bestIP = PhoneAddressPicker.best(detected.ips) else {
             self.availableWifiDeviceForCurrentBLE = nil
             if wifiAutoSwitchTimer != nil {
                 wifiAutoSwitchTimer?.invalidate()
@@ -103,7 +103,7 @@ class DiscoveryManager: ObservableObject {
                             self.wifiAutoSwitchTimer = nil
                             
                             guard let targetDevice = self.evaluateAvailableWifiDeviceForCurrentBLE(),
-                                  let targetIP = targetDevice.ips.first(where: { $0 != "Bluetooth LE" && $0 != "Nearby" && !$0.isEmpty }) else {
+                                  let targetIP = PhoneAddressPicker.best(targetDevice.ips) else {
                                 print("[DiscoveryManager] Wi-Fi device lost before 5s auto-switch. Cancelling switch.")
                                 return
                             }
@@ -283,7 +283,7 @@ class DiscoveryManager: ObservableObject {
             let clean1 = cleanName(lastDevice.name)
             let clean2 = cleanName(discovered.name)
             return !clean1.isEmpty && !clean2.isEmpty && clean1 == clean2
-        }), let bestIP = candidate.ips.first(where: { $0 != "Bluetooth LE" && $0 != "Nearby" && !$0.isEmpty }) else { return }
+        }), let bestIP = PhoneAddressPicker.best(candidate.ips) else { return }
 
         if let lastAttempt = lastDeviceReconnectAttemptAt,
            Date().timeIntervalSince(lastAttempt) < Self.lastDeviceReconnectCooldown {
