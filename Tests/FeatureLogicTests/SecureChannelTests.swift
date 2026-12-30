@@ -8,7 +8,7 @@ import Crypto
 
 /// Vectors computed independently with Python's `cryptography` package; the Android app's tests
 /// check the same values, so both apps agree on the wire format.
-final class BLESecureChannelTests: XCTestCase {
+final class SecureChannelTests: XCTestCase {
     private let shared = SymmetricKey(data: Data(0..<32))
     private let macNonce = Data(repeating: 0x11, count: 32)
     private let phoneNonce = Data(repeating: 0x22, count: 32)
@@ -28,8 +28,8 @@ final class BLESecureChannelTests: XCTestCase {
     private let proofHex = "b22222222222222222222222222222222222222222222222222222222222222222e4a9230aeeab42916940d1f8fa3ec29085508c5982a43fdc590bb454c0126b73"
     private let confirmHex = "a33073ed8035564c789620bb3c24833d59794294d8c0e359474a10ca8b885e5bc2"
 
-    private func handshake() -> BLESecureHandshake {
-        BLESecureHandshake(sharedKey: shared, randomBytes: { _ in self.macNonce })
+    private func handshake() -> SecureHandshake {
+        SecureHandshake(sharedKey: shared, profile: .bluetooth, randomBytes: { _ in self.macNonce })
     }
 
     func testHelloCarriesTagVersionAndNonce() {
@@ -57,11 +57,11 @@ final class BLESecureChannelTests: XCTestCase {
     }
 
     func testProofForAnotherHelloIsRejected() {
-        var other = BLESecureHandshake(sharedKey: shared, randomBytes: { _ in Data(repeating: 0x33, count: 32) })
+        var other = SecureHandshake(sharedKey: shared, profile: .bluetooth, randomBytes: { _ in Data(repeating: 0x33, count: 32) })
         XCTAssertEqual(other.receive(proof: hex(proofHex)), .rejected, "a recorded proof must not work for a new hello")
     }
 
-    private func session() -> BLESecureSession {
+    private func session() -> SecureSession {
         var h = handshake()
         _ = h.receive(proof: hex(proofHex))
         return h.session!
@@ -116,14 +116,14 @@ final class BLESecureChannelTests: XCTestCase {
     }
 
     func testRandomHellosDiffer() {
-        let a = BLESecureHandshake(sharedKey: shared).hello
-        let b = BLESecureHandshake(sharedKey: shared).hello
+        let a = SecureHandshake(sharedKey: shared, profile: .bluetooth).hello
+        let b = SecureHandshake(sharedKey: shared, profile: .bluetooth).hello
         XCTAssertNotEqual(a, b)
         XCTAssertEqual(a.count, 34)
     }
 }
 
-final class BLESecureLinkTests: XCTestCase {
+final class SecureLinkTests: XCTestCase {
     private let shared = SymmetricKey(data: Data(0..<32))
     private let proof = "b22222222222222222222222222222222222222222222222222222222222222222e4a9230aeeab42916940d1f8fa3ec29085508c5982a43fdc590bb454c0126b73"
     private let channel = "a1520401-7461-4694-8146-2162624a682c"
@@ -134,8 +134,8 @@ final class BLESecureLinkTests: XCTestCase {
         })
     }
 
-    private func started() -> BLESecureLink {
-        var link = BLESecureLink()
+    private func started() -> SecureLink {
+        var link = SecureLink(profile: .bluetooth)
         _ = link.begin(sharedKey: shared, randomBytes: { _ in Data(repeating: 0x11, count: 32) })
         return link
     }

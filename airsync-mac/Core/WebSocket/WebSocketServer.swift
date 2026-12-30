@@ -16,7 +16,12 @@ class WebSocketServer: ObservableObject {
     static let shared = WebSocketServer()
     
     internal var server = HttpServer()
+    /// Connections whose device has proven it holds the pairing key.
     internal var activeSessions: [WebSocketSession] = []
+    /// Fork: the encryption of every open connection, secured or not. Guarded by `lock`.
+    internal var secureLinks: [ObjectIdentifier: WiFiSecureLink] = [:]
+    /// Fork: sockets Swifter still reads from. Guarded by `lock`.
+    internal var openSockets: Set<ObjectIdentifier> = []
     internal var primarySessionID: ObjectIdentifier?
     internal var pingTimer: Timer?
     internal let pingInterval: TimeInterval = 4.5
@@ -30,11 +35,9 @@ class WebSocketServer: ObservableObject {
         // Fail closed: without a primary session there is no trustworthy phone address.
         let session = activeSessions.first { ObjectIdentifier($0) == primarySessionID }
         lock.unlock()
-        guard let socket = session?.socket else { return nil }
         // Swifter's peername() uses a 16-byte sockaddr, too small for the IPv6 (IPv4-mapped) peers
         // of our dual-stack listener, so read the descriptor and use sockaddr_storage instead.
-        guard let fd = Mirror(reflecting: socket).children
-            .first(where: { $0.label == "socketFileDescriptor" })?.value as? Int32 else { return nil }
+        guard let session, let fd = Self.fileDescriptor(of: session) else { return nil }
         var storage = sockaddr_storage()
         var len = socklen_t(MemoryLayout<sockaddr_storage>.size)
         let ok = withUnsafeMutablePointer(to: &storage) {
@@ -48,6 +51,12 @@ class WebSocketServer: ObservableObject {
             }
         }
         return rc == 0 ? String(cString: host) : nil
+    }
+
+    /// Swifter keeps a socket's descriptor to itself.
+    internal static func fileDescriptor(of session: WebSocketSession) -> Int32? {
+        Mirror(reflecting: session.socket).children
+            .first(where: { $0.label == "socketFileDescriptor" })?.value as? Int32
     }
 
     @Published var symmetricKey: SymmetricKey?
@@ -211,10 +220,14 @@ class WebSocketServer: ObservableObject {
         startRetryWorkItem = nil
         startRetryCount = 0
         stopAllServers()
+        let hadSessions = !activeSessions.isEmpty
         activeSessions.removeAll()
+        secureLinks.removeAll()
+        openSockets.removeAll() // Swifter closed them in stopAllServers
         primarySessionID = nil
         stopPing()
         lock.unlock()
+        if hadSessions { MacRemoteManager.shared.stopVolumeMonitoring() }
         peerHub.reset()
         DispatchQueue.main.async { AppState.shared.webSocketStatus = .stopped }
         stopNetworkMonitoring()
@@ -227,10 +240,9 @@ class WebSocketServer: ObservableObject {
         server["/socket"] = websocket(
             text: { [weak self] session, text in
                 guard let self = self else { return }
-                // Fork: only messages sealed with the pairing key are read; without a key nothing
-                // is (upstream read the raw text then).
-                guard let key = self.symmetricKey,
-                      let data = decryptMessageToData(text, using: key), !data.isEmpty else { return }
+                // Fork: only messages sealed for this connection are read (WebSocketServer+Secure);
+                // upstream read the raw text without a key.
+                guard let data = self.openFrame(text, from: session) else { return }
 
                 self.lock.lock()
                 self.lastActivity[ObjectIdentifier(session)] = Date()
@@ -257,62 +269,67 @@ class WebSocketServer: ObservableObject {
                     print("[websocket] JSON decode failed: \(error)")
                 }
             },
-            binary: { [weak self] session, _ in
-                self?.lock.lock()
-                self?.lastActivity[ObjectIdentifier(session)] = Date()
-                self?.lock.unlock()
-                DispatchQueue.main.async {
-                    if AppState.shared.isConnectionWeak {
-                        AppState.shared.isConnectionWeak = false
-                    }
-                }
-            },
             connected: { [weak self] session in
-                guard let self = self else { return }
-                self.lock.lock()
-                let sessionId = ObjectIdentifier(session)
-                self.lastActivity[sessionId] = Date()
-                self.activeSessions.append(session)
-                let sessionCount = self.activeSessions.count
-                self.lock.unlock()
-                print("[websocket] Session \(sessionId) connected.")
-                
-                if self.primarySessionID == nil {
-                    self.primarySessionID = sessionId
-                }
-                
-                if sessionCount == 1 {
-                    MacRemoteManager.shared.startVolumeMonitoring()
-                    self.startPing()
-                }
+                self?.socketOpened(session)
             },
             disconnected: { [weak self] session in
-                guard let self = self else { return }
-                self.lock.lock()
-                self.activeSessions.removeAll(where: { $0 === session })
-                let sessionCount = self.activeSessions.count
-                let wasPrimary = (ObjectIdentifier(session) == self.primarySessionID)
-                if wasPrimary { self.primarySessionID = nil }
-                self.lastActivity.removeValue(forKey: ObjectIdentifier(session))
-                self.lock.unlock()
-                self.peerHub.sessionClosed(SessionID(session))
-                
-                if sessionCount == 0 {
-                    MacRemoteManager.shared.stopVolumeMonitoring()
-                    self.stopPing()
-                }
-                
-                if wasPrimary {
-                    DispatchQueue.main.async {
-                        AppState.shared.disconnectDevice(manual: false)
-                        ADBConnector.disconnectADB()
-                        AppState.shared.adbConnected = false
-                        // Guard against cascading restarts from multiple disconnected callbacks
-                        self.restartServer()
-                    }
-                }
+                self?.socketClosed(session)
             }
         )
+    }
+
+    /// Fork: the device finished the secure handshake, so the connection becomes a session
+    /// (upstream did this as soon as a socket opened).
+    internal func sessionSecured(_ session: WebSocketSession) {
+        let sessionId = ObjectIdentifier(session)
+        lock.lock()
+        lastActivity[sessionId] = Date()
+        activeSessions.append(session)
+        let sessionCount = activeSessions.count
+        if primarySessionID == nil {
+            primarySessionID = sessionId
+        }
+        lock.unlock()
+        print("[websocket] Session \(sessionId) connected and secured.")
+
+        if sessionCount == 1 {
+            MacRemoteManager.shared.startVolumeMonitoring()
+            startPing()
+        }
+    }
+
+    private func socketClosed(_ session: WebSocketSession) {
+        let sessionId = ObjectIdentifier(session)
+        lock.lock()
+        secureLinks.removeValue(forKey: sessionId)
+        openSockets.remove(sessionId)
+        // Fork: a socket that never finished the handshake was no session; nothing depends on it.
+        guard activeSessions.contains(where: { $0 === session }) else {
+            lock.unlock()
+            return
+        }
+        activeSessions.removeAll(where: { $0 === session })
+        let sessionCount = activeSessions.count
+        let wasPrimary = (sessionId == primarySessionID)
+        if wasPrimary { primarySessionID = nil }
+        lastActivity.removeValue(forKey: sessionId)
+        lock.unlock()
+        peerHub.sessionClosed(SessionID(session))
+
+        if sessionCount == 0 {
+            MacRemoteManager.shared.stopVolumeMonitoring()
+            stopPing()
+        }
+
+        if wasPrimary {
+            DispatchQueue.main.async {
+                AppState.shared.disconnectDevice(manual: false)
+                ADBConnector.disconnectADB()
+                AppState.shared.adbConnected = false
+                // Guard against cascading restarts from multiple disconnected callbacks
+                self.restartServer()
+            }
+        }
     }
 
     // MARK: - Crypto Helpers
@@ -334,6 +351,11 @@ class WebSocketServer: ObservableObject {
     func resetSymmetricKey() {
         UserDefaults.standard.removeObject(forKey: "encryptionKey")
         loadOrGenerateSymmetricKey()
+        // Fork: open connections have keys of their own, so end them; every device has to pair
+        // again. Pairing over Wi-Fi turns Bluetooth back on.
+        endAllConnections()
+        restartServer()
+        BLECentralManager.shared.disconnect()
     }
 
     func getSymmetricKeyBase64() -> String? {

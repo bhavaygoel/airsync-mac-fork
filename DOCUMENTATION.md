@@ -102,6 +102,8 @@ License status is tracked internally by the Mac server through the device's pair
 
 ## Encryption
 
+> **Fork:** this section describes upstream's format, which sealed every message with the pairing key itself. The fork doesn't accept or send it any more. Its WebSocket starts with a handshake and seals messages with keys of that one connection: see [section 22d](#22d-wi-fi-encryption-fork). The key in the QR code is unchanged.
+
 AirSync implements optional end-to-end encryption using AES-256-GCM, a NIST-approved authenticated encryption algorithm.
 
 ### Key Management
@@ -219,7 +221,7 @@ The `type` field specifies the message category, and the `data` object contains 
 
 ### Message Transmission
 
-When encryption is enabled:
+Upstream, when encryption is enabled (fork: section 22d):
 
 ```
 JSON string → UTF-8 encode → AES-256-GCM encrypt → Base64 encode → WebSocket text frame
@@ -805,11 +807,39 @@ Session keys: `HKDF-SHA256(K, salt: Nm || Np, info: "AirSync BLE v2 session", 64
 
 Every other message, on every characteristic, is sealed before it is split into packets: `counter (8 bytes BE) || AES-256-GCM ciphertext || tag (16)`, with nonce `00000000 || counter` and associated data `"AirSync BLE v2 m2p <uuid>"` or `"... p2m <uuid>"` (the characteristic's UUID in lower case). Counters start at 0 per direction and connection and must only go up; a receiver drops a frame whose counter isn't higher than the last one it accepted, or that fails to open. Messages are moved neither between directions nor between characteristics. Values that were single raw bytes (battery level, Mac battery, system state) are sealed messages too. The phone only takes writes from the Mac that finished the handshake.
 
-Wi-Fi: both apps now drop any WebSocket message that isn't sealed with `K` (upstream read the raw text when decryption failed or no key was set) and never send one in the clear.
+The Wi-Fi WebSocket uses the same handshake with its own labels (section 22d).
 
 ### 22c. WebSocket messages over Bluetooth LE (fork)
 
 Two more characteristics in the system service carry the same JSON messages as the WebSocket, sealed as in section 22b: `a1520109` (Mac writes) and `a152010a` (phone notifies). When there is no WebSocket session, each app sends a message there instead, if it is at most 32 KB and not one of the types that stay on Wi-Fi: the handshake (`device`, `macInfo`), `clipboardImage`, `appIcons`, `browseLs`/`browseData`, `mediaDragStart`, and pointer moves (`remoteControl` `mouse_move`, `mouse_click`, `mouse_scroll`). The receiver hands it to the same handlers as a WebSocket message from the main device. Phone-side notifications too large for this (with an icon) still go as title and text on the older notification characteristic. The older one-characteristic-per-kind layout stays for anything not moved yet and as the Mac's fallback for phones without these characteristics.
+
+### 22d. Wi-Fi encryption (fork)
+
+Upstream sealed every WebSocket message with the pairing key `K` itself and no counter. Nobody could read or change a message without `K`, but anyone who recorded one on the same network could send it again, in the same connection or a new one: repeat a lock or dial command, or replay a phone's `device` message and push the real phone off. The fork runs the handshake of section 22b on every WebSocket connection, with its own labels, so nothing recorded in one connection, or over Bluetooth, is of use in another.
+
+Every frame is a WebSocket text frame holding base64. The server (the Mac) speaks first, as soon as the socket is open:
+
+1. Mac → phone, hello: `A2 01 || Nm`.
+2. Phone → Mac, proof: `B2 || Np || HMAC(Ka, "AirSync Wi-Fi v1 phone" || Nm || Np)`.
+3. Mac → phone, confirm: `A3 || HMAC(Ka, "AirSync Wi-Fi v1 mac" || Nm || Np)`.
+4. Phone → Mac, result: `01` (ok) or `00` (failed).
+
+`Ka = HKDF-SHA256(K, salt: none, info: "AirSync Wi-Fi v1 auth", 32 bytes)`. Session keys: `HKDF-SHA256(K, salt: Nm || Np, info: "AirSync Wi-Fi v1 session", 64 bytes)`, first half Mac → phone. After step 4 every frame is `counter (8 bytes BE) || ciphertext || tag (16)` with nonce `00000000 || counter` and associated data `"AirSync Wi-Fi v1 m2p websocket"` or `"... p2m websocket"`, and the JSON messages flow as before (`device`, `macInfo`, …).
+
+Counters start at 0 and go up by exactly one: a WebSocket doesn't lose messages, so a repeated, missing, altered or misdirected one ends the connection, and the phone reconnects with a new handshake. A connection counts as a session only after step 4. Until then it can't become the main device, isn't pinged and changes nothing when it closes; after 10 seconds it is ended.
+
+There is no fallback, so **both apps need this version**. The pairing key is the same, so nobody has to pair again. When versions differ, the connection is refused with a WebSocket close code and a reason:
+
+| Code | Meaning |
+| --- | --- |
+| 4003 | The device's app has no handshake: update it. An older phone app shows the reason, and the Mac shows a notification at most once an hour. |
+| 4004 | Another pairing key: scan the QR code again. |
+| 4005 | A message was altered, repeated or missing. |
+| 4006 | The handshake didn't finish within 10 seconds. |
+
+A newer phone app that meets an older Mac gets one of its messages instead of a hello, ends the connection and says to update the Mac.
+
+Not covered: there is no forward secrecy. Someone who recorded traffic and later gets the pairing key could read it, as before. Resetting the key on the Mac ends every connection and needs a new pairing.
 
 ---
 

@@ -64,7 +64,6 @@ extension WebSocketServer {
         self.lock.lock()
         let sessions = activeSessions
         let timeout = self.activityTimeout
-        let key = self.symmetricKey
         let primary = self.primarySessionID
         self.lock.unlock()
         
@@ -147,8 +146,9 @@ extension WebSocketServer {
                     self.lock.lock()
                     self.activeSessions.removeAll { $0 === session }
                     self.lastActivity.removeValue(forKey: sessionId)
-                    session.writeBinary([]) // Force-close
                     self.lock.unlock()
+                    // Fork: a close frame, then the socket; the device sees the end and reconnects
+                    self.end(session)
                     self.peerHub.sessionClosed(SessionID(session))
                     continue
                 }
@@ -162,10 +162,7 @@ extension WebSocketServer {
                 defer { self.lock.unlock() }
                 // The session may have been closed (restartServer, eviction) after the ping was queued.
                 guard self.activeSessions.contains(where: { $0 === session }) else { return }
-                // Fork: never in the clear
-                if let key = key, let encrypted = encryptMessage(pingJson, using: key) {
-                    session.writeText(encrypted)
-                }
+                self.writeSealed(Data(pingJson.utf8), to: session)
             }
         }
     }
