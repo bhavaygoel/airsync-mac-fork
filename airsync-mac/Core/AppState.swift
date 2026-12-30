@@ -772,10 +772,15 @@ class AppState: ObservableObject {
         }
     }
 
+    /// Fork: which listed notifications were posted to macOS and then dismissed there.
+    private var systemNotificationTracker = SystemNotificationTracker()
+
     @Published var silenceAllNotifications: Bool {
         didSet {
             UserDefaults.standard.set(silenceAllNotifications, forKey: "silenceAllNotifications")
             if silenceAllNotifications {
+                // AirSync clears these itself; they stay in its list.
+                systemNotificationTracker.forgetAll()
                 UNUserNotificationCenter.current().removeAllDeliveredNotifications()
                 UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
             }
@@ -1005,6 +1010,7 @@ class AppState: ObservableObject {
             withAnimation {
                 self.notifications.removeAll { $0.id == notif.id }
             }
+            self.systemNotificationTracker.forget(notif.nid)
             if self.dismissNotif {
                 WebSocketServer.shared.dismissNotification(id: notif.nid)
             }
@@ -1017,6 +1023,7 @@ class AppState: ObservableObject {
             withAnimation {
                 self.notifications.removeAll { $0.nid == nid }
             }
+            self.systemNotificationTracker.forget(nid)
             if self.dismissNotif {
                 WebSocketServer.shared.dismissNotification(id: nid)
             }
@@ -1248,6 +1255,7 @@ class AppState: ObservableObject {
             withAnimation {
                 self.notifications.removeAll { $0.id == notif.id }
             }
+            self.systemNotificationTracker.forget(notif.nid)
             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [notif.nid])
         }
     }
@@ -1259,6 +1267,7 @@ class AppState: ObservableObject {
                     self.notifications.removeAll()
                 }
             }
+            self.systemNotificationTracker.forgetAll()
             UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         }
     }
@@ -1422,7 +1431,7 @@ class AppState: ObservableObject {
                     appIcon = NSImage(contentsOfFile: iconPath)
                 }
                 let hidden = visibility == .hidden
-                self.postNativeNotification(
+                let posted = self.postNativeNotification(
                     id: notif.nid,
                     appName: notif.app,
                     title: hidden ? notif.app : notif.title,
@@ -1432,10 +1441,13 @@ class AppState: ObservableObject {
                     // A reply box or buttons could show the conversation; leave them out
                     actions: hidden ? [] : notif.actions
                 )
+                if posted { self.systemNotificationTracker.didPost(notif.nid) }
             }
         }
     }
 
+    /// Posts a macOS notification. Returns false when Mute is on and nothing was posted.
+    @discardableResult
     func postNativeNotification(
         id: String,
         appName: String,
@@ -1446,9 +1458,9 @@ class AppState: ObservableObject {
         actions: [NotificationAction] = [],
         extraActions: [UNNotificationAction] = [],
         extraUserInfo: [String: Any] = [:]
-    ) {
+    ) -> Bool {
         if silenceAllNotifications {
-            return
+            return false
         }
 
         let center = UNUserNotificationCenter.current()
@@ -1515,6 +1527,7 @@ class AppState: ObservableObject {
                 self.finalizeAndSchedule(center: center, content: content, id: id, appIcon: appIcon)
             }
         }
+        return true
     }
 
     private func finalizeAndSchedule(center: UNUserNotificationCenter, content: UNMutableNotificationContent, id: String, appIcon: NSImage?) {
@@ -1559,11 +1572,13 @@ class AppState: ObservableObject {
                 let systemNIDs = Set(systemNotifs.map { $0.request.identifier })
 
                 DispatchQueue.main.async {
-                    // Only sync notifications that were actually posted to system (non-silent)
-                    let currentSystemNIDs = Set(self.notifications.filter { $0.priority != "silent" }.map { $0.nid })
-                    let removedNIDs = currentSystemNIDs.subtracting(systemNIDs)
-
-                    for nid in removedNIDs {
+                    // Fork: only notifications AirSync posted and macOS showed count as
+                    // dismissed there; muted, silent and hidden ones stay in the list.
+                    let listedNIDs = Set(self.notifications.map { $0.nid })
+                    let dismissed = self.systemNotificationTracker.dismissedByUser(
+                        delivered: systemNIDs, listed: listedNIDs
+                    )
+                    for nid in dismissed {
                         print("[state] (notification) System notification \(nid) was dismissed manually.")
                         self.removeNotificationById(nid)
                     }

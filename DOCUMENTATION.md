@@ -1545,3 +1545,17 @@ this Mac** in the call window or menu bar. The phone needs Android 13 or later a
 - **Limits:** not over Bluetooth alone. While the Mac's audio is arriving, the phone silences its call speaker and
   microphone. `callAudioState` carries `phoneMicOn` until the phone reads its microphone as muted, and
   the Mac says the microphone is still on.
+
+## 34. Muting notifications on the Mac (fork)
+
+**Mute notifications on this Mac** (Settings › Notifications & Alerts, or the bell button on the
+home screen and in the menu bar; one setting) stops AirSync's macOS banners and sounds, including
+its own alerts and call banners. The call pop-up and its ring have their own settings. Phone
+notifications still arrive and stay in AirSync's notification list.
+
+AirSync removes a listed notification, and with "Sync notification dismissals" on dismisses it on
+the phone, only when the user dismissed it in macOS: AirSync posted it, macOS showed it, and it is
+gone now (`FeatureLogic/SystemNotificationTracker.swift`). Upstream removed every listed
+notification that macOS didn't show, so muted ones, apps set to Silent on the Mac, codes and
+private apps set to Don't show, and banners cleared by turning Mute on vanished within 15 s and
+could be dismissed on the phone.
