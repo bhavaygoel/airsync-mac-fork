@@ -217,18 +217,18 @@ class QuickConnectManager: ObservableObject {
         
         let macName = AppState.shared.myDevice?.name ?? "My Mac"
         
-        // Create wake-up message with current connection details (no auth key needed)
-        let wakeUpMessage = """
-        {
-            "type": "wakeUpRequest",
-            "data": {
-                "macIP": "\(finalIP)",
-                "macPort": \(finalPort),
-                "macName": "\(macName)",
-                "isPlus": \(AppState.shared.isPlus)
+        // Fork: sealed with the pairing key, so only this Mac's phones can read it or be woken by it
+        guard let key = WebSocketServer.shared.symmetricKey,
+              let wakeUpMessage = WakeUpSeal.message(
+                details: ["macIP": finalIP, "macPort": Int(finalPort), "macName": macName],
+                pairingKey: key
+              ) else {
+            print("[quick-connect] Cannot wake up device - no pairing key")
+            DispatchQueue.main.async {
+                self.connectingDeviceID = nil
             }
+            return
         }
-        """
         
         // Try to send HTTP POST request to the Android device
         await sendHTTPWakeUpRequest(to: device, message: wakeUpMessage)
@@ -275,7 +275,7 @@ class QuickConnectManager: ObservableObject {
         return allIPs.first
     }
     
-    private func sendHTTPWakeUpRequest(to device: Device, message: String) async {
+    private func sendHTTPWakeUpRequest(to device: Device, message: Data) async {
         print("[quick-connect] Trying HTTP wake-up to \(device.ipAddress):\(Self.ANDROID_HTTP_WAKEUP_PORT)")
         
         // Construct URL for Android device's HTTP endpoint
@@ -287,7 +287,7 @@ class QuickConnectManager: ObservableObject {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = message.data(using: .utf8)
+        request.httpBody = message
         request.timeoutInterval = 5.0
         
         var success = false
@@ -327,12 +327,11 @@ class QuickConnectManager: ObservableObject {
         }
     }
     
-    private func sendUDPWakeUpRequest(to device: Device, message: String) async {
+    private func sendUDPWakeUpRequest(to device: Device, message: Data) async {
         print("[quick-connect] Trying UDP wake-up to \(device.ipAddress):\(Self.ANDROID_UDP_WAKEUP_PORT) as fallback")
         
-        // Simple UDP wake-up attempt (fire and forget)
-        let udpMessage = "AIRSYNC_WAKEUP:\(message)"
-        
+        // Simple UDP wake-up attempt (fire and forget). Fork: the message alone; upstream put a
+        // word in front of it that the phone doesn't expect, so it never understood this request.
         DispatchQueue.global(qos: .background).async {
             // Create UDP socket and send wake-up message
             let socket = socket(AF_INET, SOCK_DGRAM, 0)
@@ -348,11 +347,10 @@ class QuickConnectManager: ObservableObject {
             addr.sin_port = in_port_t(UInt16(Self.ANDROID_UDP_WAKEUP_PORT).bigEndian)
             inet_aton(device.ipAddress, &addr.sin_addr)
             
-            let messageData = udpMessage.data(using: .utf8) ?? Data()
-            _ = messageData.withUnsafeBytes { bytes in
+            _ = message.withUnsafeBytes { bytes in
                 withUnsafePointer(to: addr) { addrPtr in
                     addrPtr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockaddrPtr in
-                        return sendto(socket, bytes.bindMemory(to: Int8.self).baseAddress, messageData.count, 0, sockaddrPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
+                        return sendto(socket, bytes.bindMemory(to: Int8.self).baseAddress, message.count, 0, sockaddrPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
                     }
                 }
             }

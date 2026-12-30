@@ -842,6 +842,18 @@ A newer phone app that meets an older Mac gets one of its messages instead of a 
 
 Not covered: there is no forward secrecy. Someone who recorded traffic and later gets the pairing key could read it, as before. Resetting the key on the Mac ends every connection and needs a new pairing.
 
+### 22e. Waking a phone (fork)
+
+The wake-up request goes to the phone's HTTP port 8888 (`POST /wakeup`), or by UDP to port 8889 when that fails, before any connection exists. Upstream sent it in the clear, so anyone on the network could send one. Here it is sealed:
+
+```json
+{"type": "wakeUpRequest", "sealed": "<base64>"}
+```
+
+The base64 holds a random 12-byte nonce, then AES-256-GCM (with its 16-byte tag at the end) over the time it was sent (milliseconds since 1970, 8 bytes, big-endian) followed by `{"macIP": …, "macPort": …, "macName": …}`. The key is `HKDF-SHA256(K, salt: none, info: "AirSync wake-up v1", 32 bytes)`, and the associated data is that same text.
+
+The phone tries the pairing keys it holds; the one that opens the request says which Mac sent it. It ignores a request that no key opens, one sent more than 5 minutes before or after its own clock, one it has seen before, and one whose address isn't on a private network. After that it connects as usual, and the handshake of section 22d proves the Mac again. An older phone app ignores a sealed request, and a phone with this version ignores a plain one.
+
 ---
 
 ## File Transfer Protocol
