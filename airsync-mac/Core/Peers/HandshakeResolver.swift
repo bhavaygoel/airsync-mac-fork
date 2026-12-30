@@ -8,7 +8,8 @@
 import Foundation
 
 enum HandshakeOutcome: Equatable {
-    /// The session becomes the primary device (there was none, or it is the primary already).
+    /// The session becomes the primary device: there was none, it is the primary already, or it is
+    /// the user's main device coming back while another device stood in for it.
     case primary
     /// The primary device reconnected over a local address: the new session replaces `previous`.
     case replacePrimary(previous: SessionID)
@@ -26,12 +27,14 @@ enum HandshakeResolver {
     ///   - isLocalAddress: whether it reached the Mac on a private-network address.
     ///   - currentPrimary: the primary session, if any.
     ///   - primaryDevice: the primary's device, if the primary has finished its own handshake.
+    ///   - preferredDeviceID: the id of the device the user wants as the main one, if known.
     static func resolve(
         session: SessionID,
         device: DeviceDescriptor,
         isLocalAddress: Bool,
         currentPrimary: SessionID?,
-        primaryDevice: DeviceDescriptor?
+        primaryDevice: DeviceDescriptor?,
+        preferredDeviceID: String?
     ) -> HandshakeOutcome {
         guard let currentPrimary, currentPrimary != session else { return .primary }
 
@@ -41,7 +44,7 @@ enum HandshakeResolver {
         guard let primaryDevice else { return .primary }
 
         if isDifferentDevice(device, primaryDevice) {
-            return .peer
+            return device.deviceId == preferredDeviceID ? .primary : .peer
         }
         // A device keeps one connection to the Mac, so a new handshake from the same identified
         // device means its old connection is gone (it left home and came back over WireGuard or

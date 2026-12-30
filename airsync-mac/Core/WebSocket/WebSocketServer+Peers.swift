@@ -13,6 +13,7 @@ extension WebSocketServer {
         let hub = PeerHub(
             transport: WebSocketPeerTransport(server: self),
             primary: WebSocketPrimarySessionController(server: self),
+            mainDevice: StoredMainDevicePreference(),
             replyProvider: MacInfoHandshakeReplyProvider(server: self),
             clipboardSink: AppStateClipboardSink(),
             logger: ConsolePeerLogger(),
@@ -40,7 +41,6 @@ extension WebSocketServer {
     /// Makes a connected clipboard peer the main device (from the device list in the menu bar).
     func makeMainDevice(_ session: SessionID) {
         guard connectedDevices.contains(where: { $0.session == session && $0.role == .peer }) else { return }
-        AppState.shared.mainDeviceWillChange()
         peerHub.makePrimary(session)
     }
 
@@ -88,6 +88,24 @@ final class WebSocketPrimarySessionController: PrimarySessionController {
         server.primarySessionID = session.objectIdentifier
         server.lock.unlock()
         server.applyPrimaryHandshake(fields)
+    }
+
+    func primaryWillChange() {
+        AppState.shared.mainDeviceWillChange()
+    }
+}
+
+/// The device picked with "Make main device". Until the user picks one, the last phone that was
+/// the main device, so a tablet that reconnects first after an outage hands the role back.
+final class StoredMainDevicePreference: MainDevicePreference {
+    private static let key = "mainDeviceID"
+
+    var preferredDeviceID: String? {
+        get {
+            let defaults = UserDefaults.standard
+            return defaults.string(forKey: Self.key) ?? defaults.string(forKey: BLECentralManager.mainDeviceIDKey)
+        }
+        set { UserDefaults.standard.set(newValue, forKey: Self.key) }
     }
 }
 

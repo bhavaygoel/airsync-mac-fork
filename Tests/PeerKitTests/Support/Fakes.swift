@@ -42,6 +42,13 @@ final class FakePrimaryController: PrimarySessionController {
         primarySession = session
         adopted.append(session)
     }
+
+    private(set) var handovers = 0
+    func primaryWillChange() { handovers += 1 }
+}
+
+final class FakeMainDevicePreference: MainDevicePreference {
+    var preferredDeviceID: String?
 }
 
 final class FakeReplyProvider: HandshakeReplyProvider {
@@ -96,6 +103,7 @@ enum Handshake {
 final class HubFixture {
     let transport = RecordingTransport()
     let primary = FakePrimaryController()
+    let mainDevice = FakeMainDevicePreference()
     let replies = FakeReplyProvider()
     let clipboard = RecordingClipboardSink()
     let logger = RecordingLogger()
@@ -108,6 +116,7 @@ final class HubFixture {
         hub = PeerHub(
             transport: transport,
             primary: primary,
+            mainDevice: mainDevice,
             replyProvider: replies,
             clipboardSink: clipboard,
             logger: logger,

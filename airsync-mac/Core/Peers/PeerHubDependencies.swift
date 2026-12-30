@@ -22,6 +22,15 @@ protocol PrimarySessionController: AnyObject {
     /// Makes `session` the primary and runs the app's existing single-device handshake handling
     /// (device state, ADB, wallpaper and so on) with the raw handshake fields.
     func adoptPrimary(_ session: SessionID, handshake fields: [String: Any])
+    /// Another connected device is about to become the primary, while the old one stays connected
+    /// as a peer. Called before `adoptPrimary`, to end what belonged to the old one.
+    func primaryWillChange()
+}
+
+/// Remembers which device the user made the main one, across reconnects and restarts.
+protocol MainDevicePreference: AnyObject {
+    /// The device's handshake id, or nil when there is none to prefer.
+    var preferredDeviceID: String? { get set }
 }
 
 /// Builds the `macInfo` message every device waits for before it treats the link as connected.
