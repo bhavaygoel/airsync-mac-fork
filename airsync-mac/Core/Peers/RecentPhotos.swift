@@ -54,12 +54,12 @@ nonisolated enum RecentPhotos {
                   base64.utf8.count <= maxThumbnailBytes / 3 * 4 + 8,
                   let thumbnail = Data(base64Encoded: base64),
                   thumbnail.count <= maxThumbnailBytes,
-                  PhotoImageFormat.detect(thumbnail) != nil else { continue }
+                  let format = SyncedImageFormat.detect(thumbnail) else { continue }
             let millis = (item["takenAt"] as? NSNumber)?.doubleValue ?? 0
             seen.insert(id)
             photos.append(Photo(
                 id: id,
-                name: safeFileName(item["name"] as? String, id: id, format: PhotoImageFormat.detect(thumbnail) ?? .jpeg),
+                name: safeFileName(item["name"] as? String, id: id, format: format),
                 takenAt: Date(timeIntervalSince1970: millis / 1000),
                 thumbnail: thumbnail
             ))
@@ -75,18 +75,18 @@ nonisolated enum RecentPhotos {
     static func decodePhoto(fields: [String: Any]) -> PhotoResult? {
         guard let id = fields["id"] as? String, isValidID(id) else { return nil }
         guard let mime = fields["mime"] as? String,
-              let declared = PhotoImageFormat(rawValue: mime),
+              let declared = SyncedImageFormat(rawValue: mime),
               let base64 = fields["image"] as? String,
               base64.utf8.count <= maxPhotoBytes / 3 * 4 + 8,
               let data = Data(base64Encoded: base64),
               !data.isEmpty, data.count <= maxPhotoBytes,
-              PhotoImageFormat.detect(data) == declared else { return .failed(id: id) }
+              SyncedImageFormat.detect(data) == declared else { return .failed(id: id) }
         return .photo(FullPhoto(id: id, name: safeFileName(fields["name"] as? String, id: id, format: declared), data: data))
     }
 
     /// A plain file name: no folders, no hidden files, no control characters, at most 100
     /// characters, ending in the extension that matches the data.
-    static func safeFileName(_ name: String?, id: String, format: PhotoImageFormat) -> String {
+    static func safeFileName(_ name: String?, id: String, format: SyncedImageFormat) -> String {
         let ext = format == .png ? "png" : "jpg"
         var base = (name ?? "")
             .split(whereSeparator: { $0 == "/" || $0 == "\\" || $0 == ":" }).last.map(String.init) ?? ""
@@ -95,18 +95,5 @@ nonisolated enum RecentPhotos {
         base = base.trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.whitespaces))
         if base.isEmpty { base = "Photo \(id)" }
         return String(base.prefix(100)) + "." + ext
-    }
-}
-
-/// JPEG or PNG, recognised by the first bytes.
-nonisolated enum PhotoImageFormat: String, Equatable {
-    case png = "image/png"
-    case jpeg = "image/jpeg"
-
-    static func detect(_ data: Data) -> PhotoImageFormat? {
-        let bytes = [UInt8](data.prefix(8))
-        if bytes == [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] { return .png }
-        if bytes.count >= 3, bytes[0] == 0xFF, bytes[1] == 0xD8, bytes[2] == 0xFF { return .jpeg }
-        return nil
     }
 }

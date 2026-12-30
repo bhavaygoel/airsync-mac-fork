@@ -26,3 +26,10 @@ struct ConnectedDevice: Equatable, Identifiable {
 
     var id: SessionID { session }
 }
+
+nonisolated extension Sequence where Element == ConnectedDevice {
+    /// The main device, if it can do `capability`.
+    func mainDevice(with capability: DeviceCapabilities) -> ConnectedDevice? {
+        first { $0.role == .primary && $0.descriptor.capabilities.contains(capability) }
+    }
+}

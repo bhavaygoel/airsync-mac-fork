@@ -28,7 +28,7 @@ final class FocusFollower {
     func setPhone(on: Bool) -> Bool {
         let server = WebSocketServer.shared
         echoGuard.noteSentToPhone(on: on, at: Date())
-        if let device = server.connectedDevices.first(where: { $0.role == .primary && $0.descriptor.capabilities.contains(.focusSync) }),
+        if let device = server.connectedDevices.mainDevice(with: .focusSync),
            server.peerHub.send(.focus(on: on), to: device.session) {
             return true
         }
@@ -36,10 +36,12 @@ final class FocusFollower {
         return false
     }
 
+    private nonisolated static let shortcutsTool = "/usr/bin/shortcuts"
+
     /// The shortcut names the user still needs to make.
     func missingShortcuts(completion: @escaping ([String]) -> Void) {
         DispatchQueue.global(qos: .utility).async {
-            let listed = Self.output(of: ["list"]) ?? ""
+            let listed = (try? CommandRunner.run(Self.shortcutsTool, ["list"], capture: .standardOutput).output) ?? ""
             let names = Set(listed.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) })
             let missing = [FocusSync.onShortcut, FocusSync.offShortcut].filter { !names.contains($0) }
             DispatchQueue.main.async { completion(missing) }
@@ -48,31 +50,13 @@ final class FocusFollower {
 
     private func run(shortcut: String) {
         DispatchQueue.global(qos: .userInitiated).async {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
-            process.arguments = ["run", shortcut]
             do {
-                try process.run()
-                process.waitUntilExit()
-                if process.terminationStatus != 0 {
+                if try !CommandRunner.run(Self.shortcutsTool, ["run", shortcut]).succeeded {
                     print("[focus] Shortcut \"\(shortcut)\" didn't run (missing?)")
                 }
             } catch {
                 print("[focus] Couldn't start Shortcuts: \(error.localizedDescription)")
             }
         }
-    }
-
-    private static func output(of arguments: [String]) -> String? {
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
-        process.arguments = arguments
-        process.standardOutput = pipe
-        process.standardError = Pipe()
-        guard (try? process.run()) != nil else { return nil }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return String(data: data, encoding: .utf8)
     }
 }

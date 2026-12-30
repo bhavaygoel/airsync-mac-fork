@@ -17,7 +17,7 @@ final class RecentPhotosStore: ObservableObject {
     @Published private(set) var photos: [RecentPhotos.Photo] = []
     @Published private(set) var isLoading = false
 
-    private var waiting: [String: [(URL?) -> Void]] = [:]
+    private var requests = PendingRequests<URL?>()
     private static let fetchTimeout: TimeInterval = 45
 
     private let folder: URL = FileManager.default.temporaryDirectory
@@ -25,9 +25,7 @@ final class RecentPhotosStore: ObservableObject {
 
     /// The connected main device, if it can list photos.
     var mainDevice: ConnectedDevice? {
-        WebSocketServer.shared.connectedDevices.first {
-            $0.role == .primary && $0.descriptor.capabilities.contains(.recentPhotos)
-        }
+        WebSocketServer.shared.connectedDevices.mainDevice(with: .recentPhotos)
     }
 
     func refresh() {
@@ -50,15 +48,13 @@ final class RecentPhotosStore: ObservableObject {
             completion(nil)
             return
         }
-        let alreadyAsked = waiting[photo.id] != nil
-        waiting[photo.id, default: []].append(completion)
-        guard !alreadyAsked else { return }
+        guard let ticket = requests.add(photo.id, completion) else { return }
         guard WebSocketServer.shared.peerHub.send(.photo(id: photo.id), to: device.session) else {
             finish(id: photo.id, url: nil)
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.fetchTimeout) { [weak self] in
-            self?.finish(id: photo.id, url: nil)
+            self?.requests.expire(photo.id, ticket).forEach { $0(nil) }
         }
     }
 
@@ -68,7 +64,7 @@ final class RecentPhotosStore: ObservableObject {
             finish(id: id, url: nil)
         case .photo(let photo):
             // Only photos the Mac asked for are written anywhere.
-            guard waiting[photo.id] != nil else { return }
+            guard requests.isWaiting(for: photo.id) else { return }
             finish(id: photo.id, url: write(photo))
         }
     }
@@ -88,8 +84,7 @@ final class RecentPhotosStore: ObservableObject {
     }
 
     private func finish(id: String, url: URL?) {
-        guard let completions = waiting.removeValue(forKey: id) else { return }
-        completions.forEach { $0(url) }
+        requests.finish(id).forEach { $0(url) }
     }
 
     func clearFolder() {

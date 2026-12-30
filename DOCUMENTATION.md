@@ -292,6 +292,7 @@ More than one device can be connected at once. Every device that sends a valid `
 
 - The first device to connect is the **primary**. It keeps every feature (notifications, calls, media, mirroring, ADB).
 - Any other device, identified by a different `id`, joins as a **peer**. A peer takes part in clipboard sync only: the Mac accepts `device`, `clipboardUpdate`, `userDisconnected` and `status` from it and drops every other message type. From a peer's `status` the Mac reads `battery` only (shown in the menu bar's device list, with a low-battery alert at 20%).
+- The Mac remembers the device picked with **Make Main Device** by its `id`. When that device handshakes while another one is main, it takes the role back and the other becomes a peer; nobody is disconnected. Until one is picked, the last phone that was main is preferred.
 - The same `id` connecting again replaces its old session. For the primary this happens only when it connects on a private-network address; a second non-local session of the primary is ignored, as before.
 - A session that has not sent `device` may not send anything else.
 
@@ -811,7 +812,7 @@ The Wi-Fi WebSocket uses the same handshake with its own labels (section 22d).
 
 ### 22c. WebSocket messages over Bluetooth LE (fork)
 
-Two more characteristics in the system service carry the same JSON messages as the WebSocket, sealed as in section 22b: `a1520109` (Mac writes) and `a152010a` (phone notifies). When there is no WebSocket session, each app sends a message there instead, if it is at most 32 KB and not one of the types that stay on Wi-Fi: the handshake (`device`, `macInfo`), `clipboardImage`, `appIcons`, `browseLs`/`browseData`, `mediaDragStart`, and pointer moves (`remoteControl` `mouse_move`, `mouse_click`, `mouse_scroll`). The receiver hands it to the same handlers as a WebSocket message from the main device. Phone-side notifications too large for this (with an icon) still go as title and text on the older notification characteristic. The older one-characteristic-per-kind layout stays for anything not moved yet and as the Mac's fallback for phones without these characteristics.
+Two more characteristics in the system service carry the same JSON messages as the WebSocket, sealed as in section 22b: `a1520109` (Mac writes) and `a152010a` (phone notifies). When there is no WebSocket session, each app sends a message there instead, if it is at most 32 KB and not one of the types that stay on Wi-Fi: the handshake (`device`, `macInfo`), `clipboardImage`, `appIcons`, `browseLs`/`browseData`, `mediaDragStart`, and pointer moves (`remoteControl` `mouse_move`, `mouse_click`, `mouse_scroll`). The receiver hands it to the same handlers as a WebSocket message from the main device. Phone-side notifications too large for this (with an icon) still go as title and text on the older notification characteristic. The Mac no longer writes the older layout, one characteristic per kind of message: it sent media and volume buttons there as well, so the phone could act on a button twice. It still reads what the phone notifies there (battery, large notifications, manual disconnect).
 
 ### 22d. Wi-Fi encryption (fork)
 

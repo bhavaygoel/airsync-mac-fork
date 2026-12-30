@@ -29,13 +29,7 @@ enum VPNAddresses {
     /// Never a public address: the sync port must not be offered to the whole internet.
     static func isVPNReachable(_ address: String) -> Bool {
         let ip = address.trimmingCharacters(in: .whitespaces)
-        if let octets = ipv4Octets(ip) {
-            let (a, b) = (octets[0], octets[1])
-            return a == 10
-                || (a == 172 && (16...31).contains(b))
-                || (a == 192 && b == 168)
-                || (a == 100 && (64...127).contains(b))
-        }
+        if let ipv4 = IPv4Octets(ip) { return ipv4.isPrivate || ipv4.isSharedSpace }
         return isUniqueLocalIPv6(ip)
     }
 
@@ -59,18 +53,6 @@ enum VPNAddresses {
     }
 
     // MARK: - Parsing
-
-    private static func ipv4Octets(_ text: String) -> [Int]? {
-        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 4 else { return nil }
-        var octets: [Int] = []
-        for part in parts {
-            guard (1...3).contains(part.count), part.allSatisfy(\.isASCII), part.allSatisfy(\.isNumber),
-                  !(part.count > 1 && part.first == "0"), let value = Int(part), value <= 255 else { return nil }
-            octets.append(value)
-        }
-        return octets
-    }
 
     /// fc00::/7, decided on the whole first group ("fc::1" is 00fc::1, which is not unique-local).
     private static func isUniqueLocalIPv6(_ text: String) -> Bool {

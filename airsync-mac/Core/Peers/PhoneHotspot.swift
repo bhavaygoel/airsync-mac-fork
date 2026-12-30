@@ -24,17 +24,17 @@ nonisolated enum PhoneHotspot {
     /// `{"type":"hotspotState","data":{"on":true,"addresses":["10.1.2.1"]}}` from the phone.
     static func report(fields: [String: Any]) -> Report? {
         guard let on = fields["on"] as? Bool else { return nil }
-        let addresses = (fields["addresses"] as? [Any] ?? []).compactMap { $0 as? String }.filter(isIPv4).prefix(4)
+        let addresses = (fields["addresses"] as? [Any] ?? []).compactMap { $0 as? String }.filter { IPv4Octets($0) != nil }.prefix(4)
         return Report(on: on, addresses: Array(addresses))
     }
 
     /// True when one of the Mac's IPv4 addresses is on the same /24 as one of the phone's
     /// hotspot addresses, so the Mac is already on the hotspot. Hotspots use a /24 or smaller.
     static func isOnHotspot(macAddresses: [String], phoneAddresses: [String]) -> Bool {
-        let phoneNets = Set(phoneAddresses.compactMap(network24))
+        let phoneNets = Set(phoneAddresses.compactMap { IPv4Octets($0)?.network(3) })
         guard !phoneNets.isEmpty else { return false }
         return macAddresses.contains { address in
-            guard let net = network24(address) else { return false }
+            guard let net = IPv4Octets(address)?.network(3) else { return false }
             return phoneNets.contains(net) && !phoneAddresses.contains(address)
         }
     }
@@ -76,19 +76,5 @@ nonisolated enum PhoneHotspot {
         if text.isEmpty { return .joined }
         if text.localizedCaseInsensitiveContains("could not find network") { return .notFoundYet }
         return .failed(String(text.prefix(200)))
-    }
-
-    private static func network24(_ address: String) -> String? {
-        guard isIPv4(address) else { return nil }
-        return address.split(separator: ".").prefix(3).joined(separator: ".")
-    }
-
-    static func isIPv4(_ address: String) -> Bool {
-        let parts = address.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 4 else { return false }
-        return parts.allSatisfy { part in
-            guard !part.isEmpty, part.count <= 3, part.allSatisfy(\.isNumber), let value = Int(part) else { return false }
-            return value <= 255
-        }
     }
 }

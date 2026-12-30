@@ -31,6 +31,7 @@ final class LoopbackNetwork: PeerTransport, PrimarySessionController, HandshakeR
         hub = PeerHub(
             transport: self,
             primary: self,
+            mainDevice: FakeMainDevicePreference(),
             replyProvider: self,
             clipboardSink: self,
             logger: self,
@@ -102,6 +103,8 @@ final class LoopbackNetwork: PeerTransport, PrimarySessionController, HandshakeR
     func adoptPrimary(_ session: SessionID, handshake fields: [String: Any]) {
         primarySession = session
     }
+
+    func primaryWillChange() {}
 
     func handshakeReply() -> Data? {
         try? JSONSerialization.data(withJSONObject: ["type": "macInfo", "data": ["name": "MacBook", "version": "fork"]])

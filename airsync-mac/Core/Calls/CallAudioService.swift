@@ -35,9 +35,7 @@ final class CallAudioService: ObservableObject {
 
     /// The main phone, if it can carry call audio.
     private var phone: ConnectedDevice? {
-        WebSocketServer.shared.connectedDevices.first {
-            $0.role == .primary && $0.descriptor.capabilities.contains(.callAudio)
-        }
+        WebSocketServer.shared.connectedDevices.mainDevice(with: .callAudio)
     }
 
     var isAvailable: Bool { phone != nil }
@@ -182,13 +180,13 @@ final class CallAudioService: ObservableObject {
                 onFailure: { [weak self] in
                     Task { @MainActor in
                         guard let self, current == self.stream else { return }
-                        self.fail(.noAudio)
+                        self.fail(.macAudio)
                     }
                 }
             )
         } catch {
             log("The Mac's audio didn't start: \(error)")
-            return fail(.noAudio)
+            return fail(.macAudio)
         }
         engine.setMuted(isMuted)
         status = .on

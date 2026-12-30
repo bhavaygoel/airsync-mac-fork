@@ -50,6 +50,17 @@ final class SystemNotificationTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.dismissedByUser(delivered: [], listed: ["a"]), ["a"])
     }
 
+    func testAnUpdateThatIsNotShownYetIsNotDismissed() {
+        // Posting the same id again replaces the banner; a check in between sees neither.
+        var tracker = SystemNotificationTracker()
+        tracker.didPost("a")
+        _ = tracker.dismissedByUser(delivered: ["a"], listed: ["a"])
+        tracker.didPost("a")
+        XCTAssertEqual(tracker.dismissedByUser(delivered: [], listed: ["a"]), [])
+        XCTAssertEqual(tracker.dismissedByUser(delivered: ["a"], listed: ["a"]), [])
+        XCTAssertEqual(tracker.dismissedByUser(delivered: [], listed: ["a"]), ["a"])
+    }
+
     func testRemovedByAirSyncIsNotDismissed() {
         var tracker = SystemNotificationTracker()
         tracker.didPost("a")

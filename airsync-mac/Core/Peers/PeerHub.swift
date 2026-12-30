@@ -23,6 +23,7 @@ final class PeerHub {
     private let echoGuard: ClipboardEchoGuard
     private let transport: PeerTransport
     private let primary: PrimarySessionController
+    private let mainDevice: MainDevicePreference
     private let replyProvider: HandshakeReplyProvider
     private let clipboardSink: ClipboardSink
     private let logger: PeerLogger
@@ -46,6 +47,7 @@ final class PeerHub {
         echoGuard: ClipboardEchoGuard = ClipboardEchoGuard(),
         transport: PeerTransport,
         primary: PrimarySessionController,
+        mainDevice: MainDevicePreference,
         replyProvider: HandshakeReplyProvider,
         clipboardSink: ClipboardSink,
         logger: PeerLogger,
@@ -57,6 +59,7 @@ final class PeerHub {
         self.echoGuard = echoGuard
         self.transport = transport
         self.primary = primary
+        self.mainDevice = mainDevice
         self.replyProvider = replyProvider
         self.clipboardSink = clipboardSink
         self.logger = logger
@@ -165,16 +168,19 @@ final class PeerHub {
     var connectedDevices: [ConnectedDevice] { registry.all }
 
     /// Makes a connected peer (the Pad, say) the main device: notifications, calls, mirroring and
-    /// the rest now come from it. The old main device stays connected as a clipboard peer.
+    /// the rest now come from it. The old main device stays connected as a clipboard peer. The
+    /// choice is remembered: this device takes the role back whenever it reconnects.
     /// Returns `false` when the session isn't a connected peer.
     @discardableResult
     func makePrimary(_ session: SessionID) -> Bool {
-        guard registry.device(for: session)?.role == .peer else { return false }
+        guard let device = registry.device(for: session), device.role == .peer else { return false }
         handshakesLock.lock()
         let fields = handshakes[session]
         handshakesLock.unlock()
         guard let fields, registry.promote(session) else { return false }
         logger.log("[peers] \(session) is now the main device")
+        mainDevice.preferredDeviceID = device.descriptor.deviceId.isEmpty ? nil : device.descriptor.deviceId
+        primary.primaryWillChange()
         primary.adoptPrimary(session, handshake: fields)
         notifyObserver()
         return true
@@ -198,7 +204,8 @@ final class PeerHub {
             device: device,
             isLocalAddress: isLocalAddress(device.targetAddress),
             currentPrimary: currentPrimary,
-            primaryDevice: currentPrimary.flatMap { registry.device(for: $0)?.descriptor }
+            primaryDevice: currentPrimary.flatMap { registry.device(for: $0)?.descriptor },
+            preferredDeviceID: mainDevice.preferredDeviceID
         )
         logger.log("[peers] Handshake from \(session) (\(device.platform.rawValue)): \(outcome)")
 
@@ -212,6 +219,9 @@ final class PeerHub {
             adoptAsPrimary(device, session: session, fields: fields)
             transport.close(previous)
         case .primary:
+            if let currentPrimary, currentPrimary != session, registry.device(for: currentPrimary) != nil {
+                primary.primaryWillChange()
+            }
             adoptAsPrimary(device, session: session, fields: fields)
         case .peer:
             let stale = registry.register(makeConnectedDevice(device, session: session, role: .peer))

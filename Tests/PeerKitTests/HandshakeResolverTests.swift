@@ -40,6 +40,11 @@ final class HandshakeResolverTests: XCTestCase {
         XCTAssertEqual(resolve(pad, session: b, local: true, primary: a.id, primaryDevice: nil), .primary)
     }
 
+    func testThePreferredDeviceTakesTheRoleBack() {
+        XCTAssertEqual(resolve(phone, session: b, local: true, primary: a.id, primaryDevice: pad, preferred: "s24"), .primary)
+        XCTAssertEqual(resolve(pad, session: b, local: true, primary: a.id, primaryDevice: phone, preferred: "s24"), .peer)
+    }
+
     func testClientsWithoutIdsKeepUpstreamSingleDeviceBehaviour() {
         let oldClient = Handshake.device(Handshake.android(id: "", name: "Old phone"))
         XCTAssertFalse(HandshakeResolver.isDifferentDevice(oldClient, phone))
@@ -48,8 +53,9 @@ final class HandshakeResolverTests: XCTestCase {
     }
 
     private func resolve(_ device: DeviceDescriptor, session: FakeSocket, local: Bool,
-                         primary: SessionID?, primaryDevice: DeviceDescriptor?) -> HandshakeOutcome {
+                         primary: SessionID?, primaryDevice: DeviceDescriptor?,
+                         preferred: String? = nil) -> HandshakeOutcome {
         HandshakeResolver.resolve(session: session.id, device: device, isLocalAddress: local,
-                                  currentPrimary: primary, primaryDevice: primaryDevice)
+                                  currentPrimary: primary, primaryDevice: primaryDevice, preferredDeviceID: preferred)
     }
 }

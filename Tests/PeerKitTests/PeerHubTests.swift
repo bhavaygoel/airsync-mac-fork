@@ -62,6 +62,29 @@ final class PeerHubTests: XCTestCase {
         XCTAssertTrue(f.transport.closed.isEmpty, "the phone stays connected")
     }
 
+    func testTheChosenMainDeviceTakesTheRoleBackAfterAnOutage() {
+        connectPhoneAndPad()
+        f.hub.makePrimary(pad.id)
+        XCTAssertEqual(f.mainDevice.preferredDeviceID, "pad7")
+
+        // Both drop; the phone is back first and stands in.
+        f.hub.sessionClosed(pad.id)
+        f.disconnect(pad)
+        f.hub.sessionClosed(s24.id)
+        let phoneAgain = FakeSocket("s24 again"), padAgain = FakeSocket("pad again")
+        f.connect(phoneAgain)
+        f.handshake(phoneAgain, Handshake.android(id: "s24", name: "Galaxy S24"))
+        XCTAssertEqual(f.primary.primarySession, phoneAgain.id)
+        XCTAssertEqual(f.primary.handovers, 1, "only the user's own switch so far")
+
+        f.handshake(padAgain, Handshake.android(id: "pad7", name: "Xiaomi Pad 7"))
+        XCTAssertEqual(f.primary.primarySession, padAgain.id)
+        XCTAssertEqual(f.primary.handovers, 2)
+        let roles = Dictionary(uniqueKeysWithValues: f.hub.connectedDevices.map { ($0.descriptor.name, $0.role) })
+        XCTAssertEqual(roles, ["Galaxy S24": .peer, "Xiaomi Pad 7": .primary])
+        XCTAssertTrue(f.transport.closed.isEmpty, "both stay connected")
+    }
+
     func testOnlyAConnectedPeerCanBecomeTheMainDevice() {
         connectPhoneAndPad()
         XCTAssertFalse(f.hub.makePrimary(s24.id), "already the main device")

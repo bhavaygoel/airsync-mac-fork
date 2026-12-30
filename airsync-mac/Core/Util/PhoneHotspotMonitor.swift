@@ -22,6 +22,10 @@ final class PhoneHotspotMonitor: ObservableObject {
     @Published private(set) var pending: Bool?
     @Published private(set) var joining = false
 
+    /// A report is being acted on: the check runs off the main thread, before `joining` is set.
+    private var isActing = false
+    private var reportedMeanwhile = false
+
     private var lastReport: PhoneHotspot.Report?
     private var requestedAt: Date?
     private var pendingTimer: Timer?
@@ -86,8 +90,23 @@ final class PhoneHotspotMonitor: ObservableObject {
         clearPending()
     }
 
+    private func finishedActing(joined: Bool) {
+        joining = false
+        if joined { requestedAt = nil }
+        isActing = false
+        guard reportedMeanwhile else { return }
+        reportedMeanwhile = false
+        joinIfNeeded()
+    }
+
     private func joinIfNeeded() {
-        guard let report = lastReport, !joining else { return }
+        guard let report = lastReport else { return }
+        // One join at a time: a second report right after the first must not start another.
+        guard !isActing else {
+            reportedMeanwhile = true
+            return
+        }
+        isActing = true
         let ssid = self.ssid
         let requestedAt = self.requestedAt
         let autoJoin = self.autoJoin
@@ -103,13 +122,12 @@ final class PhoneHotspotMonitor: ObservableObject {
                     ssid: ssid
                 )
             }
-            guard decide() else { return }
-            DispatchQueue.main.async { self.joining = true }
-            HotspotJoiner.join(ssid: ssid, phoneAddresses: report.addresses)
-            DispatchQueue.main.async {
-                self.joining = false
-                self.requestedAt = nil
+            let shouldJoin = decide()
+            if shouldJoin {
+                DispatchQueue.main.async { self.joining = true }
+                HotspotJoiner.join(ssid: ssid, phoneAddresses: report.addresses)
             }
+            DispatchQueue.main.async { self.finishedActing(joined: shouldJoin) }
         }
     }
 }
