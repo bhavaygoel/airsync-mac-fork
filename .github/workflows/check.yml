@@ -1,0 +1,27 @@
+name: Keychain check
+on: push
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: |
+          sw_vers
+          security create-keychain -p test check.keychain; security default-keychain -s check.keychain
+          security unlock-keychain -p test check.keychain; security set-keychain-settings check.keychain
+          security list-keychains -d user -s check.keychain login.keychain
+          for v in one two; do sed "s/BUILD_MARK/$v/" tool.swift > $v.swift; swiftc $v.swift -o $v 2>/dev/null; done
+          round() {
+            for v in one two; do codesign -f -s "$1" -i com.test.tool $v; codesign -d -r- $v 2>&1 | grep designated; done
+            ./one add; ./one read; ./two exists; ./two read; ./two update; ./two delete; ./two exists; ./two add; ./two read; ./two delete
+          }
+          echo "== ad-hoc"; round -
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 30 -subj "/CN=Test Signer" -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=critical,codeSigning" 2>/dev/null
+          openssl pkcs12 -export -inkey k.pem -in c.pem -out c.p12 -passout pass:test -legacy 2>/dev/null || openssl pkcs12 -export -inkey k.pem -in c.pem -out c.p12 -passout pass:test
+          security import c.p12 -k check.keychain -P test -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k test check.keychain >/dev/null
+          H=$(security find-identity -p codesigning check.keychain | grep -o '[0-9A-F]\{40\}' | head -1)
+          echo "== self-signed certificate"; round "$H"
