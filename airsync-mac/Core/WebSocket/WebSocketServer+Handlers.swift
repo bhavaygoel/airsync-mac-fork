@@ -166,6 +166,7 @@ extension WebSocketServer {
                 UserDefaults.standard.set(deviceId, forKey: BLECentralManager.mainDeviceIDKey)
             }
 
+            WebDAVManager.shared.offer = FileAccessOffer(handshake: dict)
             AppState.shared.device = Device(
                 name: name,
                 ipAddress: ip,

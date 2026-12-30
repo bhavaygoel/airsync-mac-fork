@@ -1589,3 +1589,11 @@ gone now (`FeatureLogic/SystemNotificationTracker.swift`). Upstream removed ever
 notification that macOS didn't show, so muted ones, apps set to Silent on the Mac, codes and
 private apps set to Don't show, and banners cleared by turning Mute on vanished within 15 s and
 could be dismissed on the phone.
+
+## 35. File Access in the Finder (fork)
+
+With File Access on, the phone runs a small read-only WebDAV server on port 9081 and the Mac mounts it in the Finder. Upstream's server had no login: anyone on the same network could list and download the phone's shared storage, and a path with `..` also reached the app's own private files, the pairing key among them. (Upstream later limited it to the Mac's address.)
+
+The phone now makes a new 256-bit secret for every Wi-Fi connection and sends it inside the sealed `device` handshake: `"fileAccess":{"port":9081,"secret":"<64 hex digits>"}`. Every path must start with it, `/<secret>/DCIM/…`; anything else gets 404, for every method. Without a connected Mac there is no secret, so nothing is served. A path that leads out of the shared storage also gets 404. The Mac mounts `http://<phone>:9081/<secret>/` and mounts again when a reconnect brings a new secret. Neither app logs the secret.
+
+Not covered: the file transfer itself is plain HTTP, because the Finder's WebDAV client can't be told to trust a certificate the phone made. Someone who can record the traffic between the two devices sees the files being opened, and the secret until the phone reconnects. On a network you don't trust, turn File Access off; sending files over the AirSync connection (section 27) is sealed.
