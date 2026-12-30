@@ -19,6 +19,8 @@ final class CallAudioService: ObservableObject {
     @Published private(set) var isMuted = false
     /// Why the last dial didn't work.
     @Published private(set) var dialError: String?
+    /// The phone couldn't mute its own microphone, so the caller hears that one too.
+    @Published private(set) var phoneMicOn = false
 
     private var policy = CallAudioPolicy()
     private var link: CallAudioLink?
@@ -26,6 +28,7 @@ final class CallAudioService: ObservableObject {
     /// Which stream callbacks belong to, so a finished stream can't touch the next one.
     private var stream = 0
 
+    private static let reportInterval: Duration = .seconds(3)
     private static let answerTimeout: Duration = .seconds(25)
     private static let dialTimeout: Duration = .seconds(20)
     private var dialAttempt = 0
@@ -97,8 +100,13 @@ final class CallAudioService: ObservableObject {
         }
     }
 
-    func phoneReported(on: Bool, failure: CallAudio.Failure?) {
-        guard policy.running, !on else { return }
+    func phoneReported(on: Bool, failure: CallAudio.Failure?, micOn: Bool) {
+        guard policy.running else { return }
+        if on {
+            phoneMicOn = micOn
+            log("phone mic \(micOn ? "still on" : "muted")")
+            return
+        }
         // "ended" is how a finished call looks, so it isn't shown as a problem
         fail(failure == .ended ? nil : failure)
     }
@@ -121,6 +129,8 @@ final class CallAudioService: ObservableObject {
         let current = stream
         status = .connecting
         isMuted = false
+        phoneMicOn = false
+        log("asking the phone")
         Task {
             let allowed = await AVCaptureDevice.requestAccess(for: .audio)
             guard current == stream else { return }
@@ -168,14 +178,33 @@ final class CallAudioService: ObservableObject {
         do {
             try engine.start { frame in link.send(frame) }
         } catch {
-            print("[call-audio] The Mac's audio didn't start: \(error)")
+            log("The Mac's audio didn't start: \(error)")
             return fail(.noAudio)
         }
         engine.setMuted(isMuted)
         status = .on
+        log("on")
+        logLevels(of: engine, stream: current)
+    }
+
+    /// Levels and counts only, so a call with no sound shows where it stopped.
+    private func logLevels(of engine: CallAudioEngine, stream current: Int) {
+        Task {
+            while current == stream {
+                try? await Task.sleep(for: Self.reportInterval)
+                if current == stream { log(engine.report()) }
+            }
+        }
+    }
+
+    private func log(_ message: String) {
+        print("[call-audio] \(message)")
+        // The output is often redirected to a file, which would otherwise hold these back
+        fflush(stdout)
     }
 
     private func fail(_ failure: CallAudio.Failure?) {
+        log("stopped: \(failure?.rawValue ?? "ended")")
         policy.streamEnded()
         close()
         status = failure.map(CallAudioStatus.failed) ?? .off

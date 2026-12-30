@@ -16,6 +16,7 @@ struct CallAudioControls: View {
 
     let status: Status
     let isMuted: Bool
+    var phoneMicOn = false
     var useMac: () -> Void = {}
     var usePhone: () -> Void = {}
     var toggleMute: () -> Void = {}
@@ -34,6 +35,11 @@ struct CallAudioControls: View {
             case .on:
                 Text(isMuted ? "You're muted" : "Audio on this Mac")
                     .foregroundStyle(.secondary)
+                if phoneMicOn {
+                    Text("Your phone's mic is still on")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
                 HStack(spacing: 12) {
                     Button(action: toggleMute) {
                         Label(isMuted ? "Unmute" : "Mute", systemImage: isMuted ? "mic.slash.fill" : "mic.fill")

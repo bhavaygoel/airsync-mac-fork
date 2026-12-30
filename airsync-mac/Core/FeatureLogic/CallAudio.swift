@@ -63,6 +63,11 @@ nonisolated enum CallAudio {
         }
     }
 
+    /// Audio is on the Mac, but the phone couldn't mute its own microphone.
+    static func phoneMicStaysOn(fields: [String: Any]) -> Bool {
+        fields["on"] as? Bool == true && fields["phoneMicOn"] as? Bool == true
+    }
+
     /// The phone's `callAudioState`; nil when it isn't one. `failure` is nil while audio is on.
     static func phoneState(fields: [String: Any]) -> (on: Bool, failure: Failure?)? {
         guard let on = fields["on"] as? Bool else { return nil }
@@ -189,6 +194,38 @@ nonisolated struct CallAudioPlayout {
         samples.removeFirst(taken)
         result.append(contentsOf: repeatElement(0, count: count - taken))
         return result
+    }
+}
+
+/// Counts a stretch of 16-bit audio for the log: how much passed and how loud it got. It keeps no
+/// audio, so "nothing arrived", "silence arrived" and "sound arrived" can be told apart.
+nonisolated struct CallAudioMeter {
+    private var samples = 0
+    private var peak = 0
+
+    mutating func add(_ values: [Int16]) {
+        samples += values.count
+        for value in values { peak = max(peak, abs(Int(value))) }
+    }
+
+    /// 16-bit little-endian audio, as it travels.
+    mutating func add(_ data: Data) {
+        var index = data.startIndex
+        while index + 1 < data.endIndex {
+            let value = Int16(bitPattern: UInt16(data[index]) | UInt16(data[index + 1]) << 8)
+            peak = max(peak, abs(Int(value)))
+            samples += 1
+            index += 2
+        }
+    }
+
+    /// What has passed since the last call, such as "2.0 s, peak -12 dB".
+    mutating func take() -> String {
+        defer { self = CallAudioMeter() }
+        guard samples > 0 else { return "nothing" }
+        let tenths = samples * 10 / CallAudio.sampleRate
+        let level = peak == 0 ? "silent" : "peak \(Int((20 * log10(Double(peak) / 32768)).rounded())) dB"
+        return "\(tenths / 10).\(tenths % 10) s, \(level)"
     }
 }
 
