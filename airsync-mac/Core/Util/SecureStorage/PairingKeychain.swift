@@ -46,25 +46,24 @@ struct KeychainSecret: SecretStore {
         }
     }
 
-    /// Adds the item anew instead of updating it, so it belongs to the build that is running.
+    /// Updates the item when there is one: macOS lets a new build do that, but not delete an item
+    /// that another build stored.
     func write(_ value: String) -> Bool {
-        remove()
-        let attributes = query.merging([
-            kSecValueData as String: Data(value.utf8),
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-            kSecAttrLabel as String: "AirSync pairing key",
-        ]) { $1 }
-        let status = SecItemAdd(attributes as CFDictionary, nil)
+        let content: [String: Any] = [kSecValueData as String: Data(value.utf8)]
+        var status = SecItemUpdate(query as CFDictionary, content as CFDictionary)
+        if status == errSecItemNotFound {
+            let attributes = query.merging(content) { $1 }.merging([
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+                kSecAttrLabel as String: "AirSync pairing key",
+            ]) { $1 }
+            status = SecItemAdd(attributes as CFDictionary, nil)
+        }
         if status != errSecSuccess { print("[keychain] Couldn't store the pairing key: \(status)") }
         return status == errSecSuccess
     }
-
-    func remove() {
-        SecItemDelete(query as CFDictionary)
-    }
 }
 
-struct SettingsSecret: SecretStore {
+struct SettingsSecret: RemovableSecretStore {
     let key: String
 
     func read() -> StoredSecret {

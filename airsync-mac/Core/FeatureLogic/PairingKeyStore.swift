@@ -24,6 +24,9 @@ protocol SecretStore {
     func read() -> StoredSecret
     /// Replaces what is stored. False when it wasn't stored.
     func write(_ value: String) -> Bool
+}
+
+protocol RemovableSecretStore: SecretStore {
     func remove()
 }
 
@@ -35,10 +38,10 @@ struct PairingKeyStore {
 
     private let secure: SecretStore
     /// The settings file, where earlier versions kept the key.
-    private let settings: SecretStore
+    private let settings: RemovableSecretStore
     private let generate: () -> Data
 
-    init(secure: SecretStore, settings: SecretStore, generate: @escaping () -> Data) {
+    init(secure: SecretStore, settings: RemovableSecretStore, generate: @escaping () -> Data) {
         self.secure = secure
         self.settings = settings
         self.generate = generate

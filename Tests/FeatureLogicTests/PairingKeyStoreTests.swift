@@ -2,7 +2,7 @@ import XCTest
 @testable import FeatureLogic
 
 final class PairingKeyStoreTests: XCTestCase {
-    private final class FakeStore: SecretStore {
+    private final class FakeStore: RemovableSecretStore {
         var stored: StoredSecret
         var acceptsWrites = true
         init(_ stored: StoredSecret = .missing) { self.stored = stored }
@@ -66,6 +66,25 @@ final class PairingKeyStoreTests: XCTestCase {
         keychain.acceptsWrites = false
         XCTAssertEqual(store(keychain, settings).replace(), new)
         XCTAssertEqual(store(keychain, settings).load(), .key(new))
+    }
+
+    func testAResetAfterARefusalWorksAtOnceAndMovesOnceAllowed() {
+        // macOS lets a new build overwrite the item, yet still asks before that build may read it.
+        final class Guarded: SecretStore {
+            var value: String?
+            var allowed = false
+            func read() -> StoredSecret { allowed ? value.map(StoredSecret.value) ?? .missing : .denied }
+            func write(_ value: String) -> Bool { self.value = value; return true }
+        }
+        let keychain = Guarded(), settings = FakeStore()
+        keychain.value = old.base64EncodedString()
+        let store = PairingKeyStore(secure: keychain, settings: settings) { [new] in new }
+        XCTAssertEqual(store.load(), .denied)
+        XCTAssertEqual(store.replace(), new)
+        XCTAssertEqual(store.load(), .key(new), "kept in the settings until the Keychain can be read")
+        keychain.allowed = true
+        XCTAssertEqual(store.load(), .key(new))
+        XCTAssertEqual(settings.stored, .missing)
     }
 
     func testReplacingTheKeyLeavesNoOldCopy() {
