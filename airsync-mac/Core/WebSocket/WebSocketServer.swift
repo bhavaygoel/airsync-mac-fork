@@ -60,6 +60,7 @@ class WebSocketServer: ObservableObject {
     }
 
     @Published var symmetricKey: SymmetricKey?
+    private let pairingKeyStore = PairingKeyStore.forThisMac(generate: newPairingKey)
     @Published var localPort: UInt16?
     @Published var localIPAddress: String?
     @Published var connectedDevice: Device?
@@ -97,7 +98,7 @@ class WebSocketServer: ObservableObject {
     internal var lastLoggedSelectedAdapter: (name: String, address: String)? = nil
 
     init() {
-        loadOrGenerateSymmetricKey()
+        loadPairingKey()
         peerHub = makePeerHub()
         setupWebSocket(for: server)
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, error in
@@ -334,23 +335,23 @@ class WebSocketServer: ObservableObject {
 
     // MARK: - Crypto Helpers
     
-    func loadOrGenerateSymmetricKey() {
-        let defaults = UserDefaults.standard
-        if let savedKey = defaults.string(forKey: "encryptionKey"),
-           let keyData = Data(base64Encoded: savedKey) {
-            symmetricKey = SymmetricKey(data: keyData)
-        } else {
-            let base64Key = generateSymmetricKey()
-            defaults.set(base64Key, forKey: "encryptionKey")
-            if let keyData = Data(base64Encoded: base64Key) {
-                symmetricKey = SymmetricKey(data: keyData)
+    /// Fork: the key is in the Keychain, which may refuse (PairingKeyStore). Then there is no key
+    /// until the user allows it; a new one would mean pairing every device again.
+    private func loadPairingKey() {
+        switch pairingKeyStore.load() {
+        case .key(let key):
+            symmetricKey = SymmetricKey(data: key)
+        case .denied:
+            // Not now: this runs while the shared server is being created, and an alert lets
+            // other code run that needs it.
+            DispatchQueue.main.async {
+                if PairingKeyAlert.shouldTryAgain() { self.loadPairingKey() }
             }
         }
     }
 
     func resetSymmetricKey() {
-        UserDefaults.standard.removeObject(forKey: "encryptionKey")
-        loadOrGenerateSymmetricKey()
+        symmetricKey = SymmetricKey(data: pairingKeyStore.replace())
         // Fork: open connections have keys of their own, so end them; every device has to pair
         // again. Pairing over Wi-Fi turns Bluetooth back on.
         endAllConnections()

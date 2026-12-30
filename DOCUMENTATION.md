@@ -110,7 +110,7 @@ AirSync implements optional end-to-end encryption using AES-256-GCM, a NIST-appr
 
 On first startup, the server generates a 256-bit symmetric key that is:
 
-- Persisted in UserDefaults under the key "encryptionKey" in Base64 format
+- Persisted in the login Keychain in Base64 format (fork; upstream kept it in UserDefaults under "encryptionKey", and a key found there is moved). If the user or macOS refuses to hand it over, the server has no key and accepts no device until it is allowed; it never makes a new key in that case
 - Reloaded on subsequent server startups
 - Can be reset programmatically via `resetSymmetricKey()`
 
