@@ -16,7 +16,7 @@ jobs:
           for v in one two; do sed "s/BUILD_MARK/$v/" tool.swift > $v.swift; swiftc -suppress-warnings $v.swift -o $v; done
           round() {
             for v in one two; do codesign -f -s "$1" -i com.test.tool $v; codesign -d -r- $v 2>&1 | grep designated; done
-            ./one add; ./one read; ./two exists; ./two read; ./two update; ./two delete; ./two exists; ./two add; ./two read; ./two delete
+            ./one add; ./one read; ./two read; ./two update; ./one read; ./one delete; ./one exists
           }
           echo "== ad-hoc"; round -
           openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 30 -subj "/CN=Test Signer" -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=critical,codeSigning" 2>/dev/null
