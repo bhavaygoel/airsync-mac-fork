@@ -28,6 +28,15 @@ struct NotificationsSettingsView: View {
                 // 1. Notifications Sync
                 headerSection(title: L("settings.notifications.sync"), icon: "bell.badge")
                 VStack {
+                    // Fork: the same setting as the bell button on the home screen and menu bar
+                    VStack(alignment: .leading, spacing: 4) {
+                        SettingsToggleView(name: "Mute notifications on this Mac", icon: "bell.slash", isOn: $appState.silenceAllNotifications)
+                        Text("No banners or sounds from AirSync, including call banners. The call pop-up and its ring are set below. Phone notifications still appear in AirSync.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
                     SettingsToggleView(name: L("settings.notifications.dismiss"), icon: "bell.badge", isOn: $appState.dismissNotif)
 
                     HStack {

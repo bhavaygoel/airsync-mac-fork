@@ -1526,3 +1526,17 @@ session, releases the link and advertises again.
 ## 32. Track position on the phone (fork)
 
 media-control reports a track's elapsed time with the moment it measured it, which can be minutes old. The Mac now sends the position as of sending (`PlaybackClock`), stamped with the send time, and adds `sentAt`, its own clock in milliseconds. A fork phone moves the timestamp onto its own clock (receive time minus `sentAt` plus the timestamp), so a phone clock that runs ahead or behind no longer shifts the bar; an older phone reads `elapsedTime` and `timestamp` as before. The seek check that decides when to resend compares where the track is now. On the phone, the in-app player counts from the report time like the notification, the notification's own play and pause start from where its bar is, and a player that reports a rate of 0 while playing counts at normal speed.
+
+## 34. Muting notifications on the Mac (fork)
+
+**Mute notifications on this Mac** (Settings › Notifications & Alerts, or the bell button on the
+home screen and in the menu bar; one setting) stops AirSync's macOS banners and sounds, including
+its own alerts and call banners. The call pop-up and its ring have their own settings. Phone
+notifications still arrive and stay in AirSync's notification list.
+
+AirSync removes a listed notification, and with "Sync notification dismissals" on dismisses it on
+the phone, only when the user dismissed it in macOS: AirSync posted it, macOS showed it, and it is
+gone now (`FeatureLogic/SystemNotificationTracker.swift`). Upstream removed every listed
+notification that macOS didn't show, so muted ones, apps set to Silent on the Mac, codes and
+private apps set to Don't show, and banners cleared by turning Mute on vanished within 15 s and
+could be dismissed on the phone.
