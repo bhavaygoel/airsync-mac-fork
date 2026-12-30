@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   check:
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -13,7 +13,7 @@ jobs:
           security create-keychain -p test check.keychain; security default-keychain -s check.keychain
           security unlock-keychain -p test check.keychain; security set-keychain-settings check.keychain
           security list-keychains -d user -s check.keychain login.keychain
-          for v in one two; do sed "s/BUILD_MARK/$v/" tool.swift > $v.swift; swiftc $v.swift -o $v 2>/dev/null; done
+          for v in one two; do sed "s/BUILD_MARK/$v/" tool.swift > $v.swift; swiftc -suppress-warnings $v.swift -o $v; done
           round() {
             for v in one two; do codesign -f -s "$1" -i com.test.tool $v; codesign -d -r- $v 2>&1 | grep designated; done
             ./one add; ./one read; ./two exists; ./two read; ./two update; ./two delete; ./two exists; ./two add; ./two read; ./two delete
