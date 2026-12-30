@@ -1542,6 +1542,6 @@ this Mac** in the call window or menu bar. The phone needs Android 13 or later a
   in-call music (a media track on the telephony output). The app does the network and encryption.
 - **Dialling:** `callDial {number}` asks the phone to call, digits with an optional `+` only.
   The phone answers `callDialResult {ok, reason}`.
-- **Limits:** not over Bluetooth alone. While the Mac's audio is arriving, the phone silences its call speaker and,
-  on Qualcomm chips, its own microphone; elsewhere `callAudioState` carries `phoneMicOn` and the Mac
-  says the microphone is still on.
+- **Limits:** not over Bluetooth alone. While the Mac's audio is arriving, the phone silences its call speaker and
+  microphone. `callAudioState` carries `phoneMicOn` until the phone reads its microphone as muted, and
+  the Mac says the microphone is still on.
