@@ -22,10 +22,11 @@ extension WebSocketServer {
     func socketOpened(_ session: WebSocketSession) {
         let id = ObjectIdentifier(session)
         lock.lock()
+        openSockets.insert(id)
         guard let key = symmetricKey else {
             lock.unlock()
             print("[websocket] Refused a connection: no pairing key")
-            session.socket.close()
+            hangUp(session)
             return
         }
         var link = WiFiSecureLink()
@@ -33,7 +34,8 @@ extension WebSocketServer {
         secureLinks[id] = link
         lock.unlock()
 
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.handshakeTimeout) { [weak self, weak session] in
+        // On the main queue: Swifter's readers can use up the global queues' threads.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.handshakeTimeout) { [weak self, weak session] in
             guard let self, let session else { return }
             self.lock.lock()
             let unfinished = self.secureLinks[id]?.isSecured == false
@@ -46,9 +48,10 @@ extension WebSocketServer {
     func openFrame(_ text: String, from session: WebSocketSession) -> Data? {
         let id = ObjectIdentifier(session)
         lock.lock()
-        // Nothing is read from a connection that was refused or ended.
+        // Nothing is read from a connection that was refused or ended; it has to go.
         guard let event = secureLinks[id]?.receive(text) else {
             lock.unlock()
+            hangUp(session)
             return nil
         }
         if case .reply(let frame) = event { session.writeText(frame) }
@@ -96,9 +99,28 @@ extension WebSocketServer {
         lock.unlock()
         guard wasOpen else { return false }
         // An app that doesn't answer the close frame would keep the socket open.
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.closeGrace) { [weak session] in
-            session?.socket.close()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.closeGrace) { [weak self, weak session] in
+            guard let self, let session else { return }
+            self.hangUp(session)
         }
         return true
+    }
+
+    func endAllConnections() {
+        lock.lock()
+        let sessions = activeSessions
+        lock.unlock()
+        sessions.forEach { end($0) }
+    }
+
+    /// Stops the traffic on a socket. Swifter's reader then sees the end and closes the descriptor
+    /// itself; closing it here could hand its number to another connection while that reader still
+    /// uses it. The descriptor is Swifter's until `socketClosed`, which `openSockets` tracks.
+    private func hangUp(_ session: WebSocketSession) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard openSockets.contains(ObjectIdentifier(session)),
+              let descriptor = Self.fileDescriptor(of: session) else { return }
+        shutdown(descriptor, SHUT_RDWR)
     }
 }

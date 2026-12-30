@@ -20,6 +20,8 @@ class WebSocketServer: ObservableObject {
     internal var activeSessions: [WebSocketSession] = []
     /// Fork: the encryption of every open connection, secured or not. Guarded by `lock`.
     internal var secureLinks: [ObjectIdentifier: WiFiSecureLink] = [:]
+    /// Fork: sockets Swifter still reads from. Guarded by `lock`.
+    internal var openSockets: Set<ObjectIdentifier> = []
     internal var primarySessionID: ObjectIdentifier?
     internal var pingTimer: Timer?
     internal let pingInterval: TimeInterval = 4.5
@@ -33,11 +35,9 @@ class WebSocketServer: ObservableObject {
         // Fail closed: without a primary session there is no trustworthy phone address.
         let session = activeSessions.first { ObjectIdentifier($0) == primarySessionID }
         lock.unlock()
-        guard let socket = session?.socket else { return nil }
         // Swifter's peername() uses a 16-byte sockaddr, too small for the IPv6 (IPv4-mapped) peers
         // of our dual-stack listener, so read the descriptor and use sockaddr_storage instead.
-        guard let fd = Mirror(reflecting: socket).children
-            .first(where: { $0.label == "socketFileDescriptor" })?.value as? Int32 else { return nil }
+        guard let session, let fd = Self.fileDescriptor(of: session) else { return nil }
         var storage = sockaddr_storage()
         var len = socklen_t(MemoryLayout<sockaddr_storage>.size)
         let ok = withUnsafeMutablePointer(to: &storage) {
@@ -51,6 +51,12 @@ class WebSocketServer: ObservableObject {
             }
         }
         return rc == 0 ? String(cString: host) : nil
+    }
+
+    /// Swifter keeps a socket's descriptor to itself.
+    internal static func fileDescriptor(of session: WebSocketSession) -> Int32? {
+        Mirror(reflecting: session.socket).children
+            .first(where: { $0.label == "socketFileDescriptor" })?.value as? Int32
     }
 
     @Published var symmetricKey: SymmetricKey?
@@ -217,6 +223,7 @@ class WebSocketServer: ObservableObject {
         let hadSessions = !activeSessions.isEmpty
         activeSessions.removeAll()
         secureLinks.removeAll()
+        openSockets.removeAll() // Swifter closed them in stopAllServers
         primarySessionID = nil
         stopPing()
         lock.unlock()
@@ -295,6 +302,7 @@ class WebSocketServer: ObservableObject {
         let sessionId = ObjectIdentifier(session)
         lock.lock()
         secureLinks.removeValue(forKey: sessionId)
+        openSockets.remove(sessionId)
         // Fork: a socket that never finished the handshake was no session; nothing depends on it.
         guard activeSessions.contains(where: { $0 === session }) else {
             lock.unlock()
@@ -345,6 +353,7 @@ class WebSocketServer: ObservableObject {
         loadOrGenerateSymmetricKey()
         // Fork: open connections have keys of their own, so end them; every device has to pair
         // again. Pairing over Wi-Fi turns Bluetooth back on.
+        endAllConnections()
         restartServer()
         BLECentralManager.shared.disconnect()
     }

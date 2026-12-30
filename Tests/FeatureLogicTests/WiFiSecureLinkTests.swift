@@ -85,6 +85,12 @@ final class WiFiSecureLinkTests: XCTestCase {
         XCTAssertEqual(mac.receive(phone.proof(forHello: mac.begin(sharedKey: key))!), .refused(.wrongKey))
     }
 
+    func testALongFrameIsRefusedUnreadBeforeTheProof() {
+        var link = started()
+        XCTAssertEqual(link.receive(text(proof) + "AAAA"), .refused(.outdatedApp))
+        XCTAssertEqual(link.receive(String(repeating: "A", count: 1_000_000)), .refused(.outdatedApp))
+    }
+
     // MARK: Replays
 
     func testARecordedProofDoesNotOpenALaterConnection() {

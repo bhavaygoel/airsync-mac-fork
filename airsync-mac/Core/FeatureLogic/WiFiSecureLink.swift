@@ -52,6 +52,9 @@ struct WiFiSecureLink {
 
     /// Bound to every message, like the characteristic on Bluetooth.
     static let channel = "websocket"
+    /// The longest handshake frame, a proof, in base64.
+    private static let longestHandshakeText = (proofSize + 2) / 3 * 4
+    private static let proofSize = 1 + SecureChannel.nonceSize + SecureChannel.macSize
 
     private var link = SecureLink(profile: .wifi)
 
@@ -63,6 +66,8 @@ struct WiFiSecureLink {
     }
 
     mutating func receive(_ text: String) -> Event {
+        // Don't decode megabytes for a device that hasn't proven anything
+        guard link.isEncrypted || text.utf8.count <= Self.longestHandshakeText else { return .refused(.outdatedApp) }
         let frame = Data(base64Encoded: text)
         if link.isEncrypted {
             guard let frame, let message = link.open(frame, channel: Self.channel) else { return .refused(.brokenMessage) }
@@ -86,7 +91,7 @@ struct WiFiSecureLink {
     private static func isHandshakeFrame(_ frame: Data) -> Bool {
         switch frame.first {
         case SecureChannel.FrameTag.proof:
-            return frame.count == 1 + SecureChannel.nonceSize + SecureChannel.macSize
+            return frame.count == proofSize
         case SecureChannel.FrameTag.resultOK, SecureChannel.FrameTag.resultFailed:
             return frame.count == 1
         default:
