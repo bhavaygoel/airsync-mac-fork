@@ -186,9 +186,32 @@ final class PeerHubTests: XCTestCase {
     func testMacClipGoesToEveryDevice() throws {
         connectPhoneAndPad()
         let sent = f.hub.broadcastMacClipboard(try XCTUnwrap(ClipboardPayload(text: "from mac", sensitive: false)))
-        XCTAssertEqual(sent, .sent(deviceCount: 2))
+        XCTAssertEqual(sent, .sent(deviceCount: 2, toMainDevice: true))
         XCTAssertEqual(clipTexts(to: s24), ["from mac"])
         XCTAssertEqual(clipTexts(to: pad), ["from mac"])
+    }
+
+    func testMacClipSaysWhetherTheMainPhoneGotIt() throws {
+        connectPhoneAndPad()
+        // The phone's Wi-Fi drops; the Pad stays, still a peer
+        f.hub.sessionClosed(s24.id)
+        f.primary.primarySession = nil
+        let sent = f.hub.broadcastMacClipboard(try XCTUnwrap(ClipboardPayload(text: "from mac", sensitive: false)))
+        XCTAssertEqual(sent, .sent(deviceCount: 1, toMainDevice: false), "so the phone still gets it over Bluetooth")
+        XCTAssertEqual(clipTexts(to: pad), ["from mac"])
+    }
+
+    func testClipOverBluetoothReachesTheOtherDevicesOnce() throws {
+        connectPhoneAndPad()
+        f.hub.sessionClosed(s24.id)
+        f.primary.primarySession = nil
+        let clip = try XCTUnwrap(ClipboardPayload(text: "482913", sensitive: true))
+        XCTAssertTrue(f.hub.relayBluetoothClipboard(clip))
+        XCTAssertFalse(f.hub.relayBluetoothClipboard(clip), "an echo")
+        XCTAssertEqual(clipTexts(to: pad), ["482913"])
+        let relayed = f.transport.messages(to: pad.id).last
+        XCTAssertEqual((relayed?["data"] as? [String: Any])?["sensitive"] as? Bool, true)
+        for line in f.logger.lines { XCTAssertFalse(line.contains("482913"), line) }
     }
 
     func testSensitiveFlagSurvivesTheRelay() {
@@ -226,12 +249,12 @@ final class PeerHubTests: XCTestCase {
     func testRepeatedMacClipIsReportedAsAnEcho() {
         connectPhoneAndPad()
         let payload = ClipboardPayload(text: "twice", sensitive: false)!
-        XCTAssertEqual(f.hub.broadcastMacClipboard(payload), .sent(deviceCount: 2))
+        XCTAssertEqual(f.hub.broadcastMacClipboard(payload), .sent(deviceCount: 2, toMainDevice: true))
         XCTAssertEqual(f.hub.broadcastMacClipboard(payload), .suppressedAsEcho)
     }
 
     func testMacClipWithNoDeviceConnectedReportsZero() {
-        XCTAssertEqual(f.hub.broadcastMacClipboard(ClipboardPayload(text: "alone", sensitive: false)!), .sent(deviceCount: 0))
+        XCTAssertEqual(f.hub.broadcastMacClipboard(ClipboardPayload(text: "alone", sensitive: false)!), .sent(deviceCount: 0, toMainDevice: false))
     }
 
     func testMacClipEchoedBackByAPhoneIsDropped() {
@@ -248,7 +271,7 @@ final class PeerHubTests: XCTestCase {
         f.handshake(tab, Handshake.android(id: "tab", name: "Old tablet"))
         f.transport.unreachable = [pad.id]
         let sent = f.hub.broadcastMacClipboard(ClipboardPayload(text: "x", sensitive: false)!)
-        XCTAssertEqual(sent, .sent(deviceCount: 2))
+        XCTAssertEqual(sent, .sent(deviceCount: 2, toMainDevice: true))
         XCTAssertEqual(clipTexts(to: tab), ["x"])
     }
 

@@ -116,6 +116,9 @@ final class PeerHub {
 
     /// Call when the server stops and every session is gone.
     func reset() {
+        handshakesLock.lock()
+        handshakes.removeAll()
+        handshakesLock.unlock()
         registry.removeAll()
         notifyObserver()
     }
@@ -125,15 +128,16 @@ final class PeerHub {
     enum MacClipboardDelivery: Equatable {
         /// The same text was just handled; nothing was sent.
         case suppressedAsEcho
-        /// Sent over the WebSocket to this many devices (zero when none is connected).
-        case sent(deviceCount: Int)
+        /// Sent over the WebSocket to this many devices (zero when none is connected). The main
+        /// phone may be missing from them while another device got the clip.
+        case sent(deviceCount: Int, toMainDevice: Bool)
     }
 
     /// Sends a clip copied on the Mac to every connected device that syncs the clipboard.
     @discardableResult
     func broadcastMacClipboard(_ payload: ClipboardPayload) -> MacClipboardDelivery {
         guard echoGuard.admit(payload, at: now()) else { return .suppressedAsEcho }
-        return .sent(deviceCount: send(payload, to: registry.sessions(with: .clipboardText)))
+        return delivery(send(payload, to: registry.sessions(with: .clipboardText)))
     }
 
     /// Sends a clip from the Mac to one chosen device only. Returns `false` when that device is
@@ -143,7 +147,7 @@ final class PeerHub {
         guard let device = registry.device(for: session),
               device.descriptor.capabilities.contains(.clipboardText) else { return false }
         echoGuard.note(payload, at: now())
-        let delivered = send(payload, to: [session]) == 1
+        let delivered = !send(payload, to: [session]).isEmpty
         logger.log("[peers] Clip (\(payload.logDescription)) sent to \(session) only: \(delivered)")
         return delivered
     }
@@ -266,7 +270,19 @@ final class PeerHub {
         clipboardSink.applyClipboard(payload, from: device.descriptor)
         let targets = registry.sessions(with: .clipboardText, excluding: session)
         let delivered = send(payload, to: targets)
-        logger.log("[peers] Clip from \(session) (\(payload.logDescription)) relayed to \(delivered) device(s)")
+        logger.log("[peers] Clip from \(session) (\(payload.logDescription)) relayed to \(delivered.count) device(s)")
+    }
+
+    /// Relays a clip that came from the main phone over Bluetooth, where it has no session here.
+    /// Returns `false` for an echo, which must not go on the Mac's clipboard again either.
+    func relayBluetoothClipboard(_ payload: ClipboardPayload) -> Bool {
+        guard echoGuard.admit(payload, at: now()) else {
+            logger.log("[peers] Dropped a repeated clip from Bluetooth")
+            return false
+        }
+        let delivered = send(payload, to: registry.sessions(with: .clipboardText))
+        logger.log("[peers] Clip from Bluetooth (\(payload.logDescription)) relayed to \(delivered.count) device(s)")
+        return true
     }
 
     private func handleClipboardImage(_ fields: [String: Any], from session: SessionID) {
@@ -284,28 +300,30 @@ final class PeerHub {
         // A screenshot is shared with the Mac only; a copied image goes to the other devices too.
         guard image.origin == .clipboard else { return }
         let delivered = send(image, to: registry.sessions(with: .clipboardImage, excluding: session))
-        logger.log("[peers] Image from \(session) (\(image.logDescription)) relayed to \(delivered) device(s)")
+        logger.log("[peers] Image from \(session) (\(image.logDescription)) relayed to \(delivered.count) device(s)")
     }
 
     /// Sends an image copied on the Mac to every device that syncs images.
     @discardableResult
     func broadcastMacClipboardImage(_ image: ClipboardImagePayload) -> MacClipboardDelivery {
         guard echoGuard.admit(fingerprint: image.fingerprint, at: now()) else { return .suppressedAsEcho }
-        return .sent(deviceCount: send(image, to: registry.sessions(with: .clipboardImage)))
+        return delivery(send(image, to: registry.sessions(with: .clipboardImage)))
     }
 
-    private func send(_ image: ClipboardImagePayload, to sessions: [SessionID]) -> Int {
-        guard !sessions.isEmpty, let message = ClipboardImageCodec.encode(image) else { return 0 }
-        return sessions.reduce(0) { count, session in
-            transport.send(message, to: session) ? count + 1 : count
-        }
+    private func delivery(_ delivered: [SessionID]) -> MacClipboardDelivery {
+        let main = primary.primarySession
+        return .sent(deviceCount: delivered.count, toMainDevice: delivered.contains { $0 == main })
     }
 
-    private func send(_ payload: ClipboardPayload, to sessions: [SessionID]) -> Int {
-        guard !sessions.isEmpty, let message = ClipboardMessageCodec.encode(payload) else { return 0 }
-        return sessions.reduce(0) { count, session in
-            transport.send(message, to: session) ? count + 1 : count
-        }
+    private func send(_ image: ClipboardImagePayload, to sessions: [SessionID]) -> [SessionID] {
+        guard !sessions.isEmpty, let message = ClipboardImageCodec.encode(image) else { return [] }
+        return sessions.filter { transport.send(message, to: $0) }
+    }
+
+    /// Returns the sessions that took the clip.
+    private func send(_ payload: ClipboardPayload, to sessions: [SessionID]) -> [SessionID] {
+        guard !sessions.isEmpty, let message = ClipboardMessageCodec.encode(payload) else { return [] }
+        return sessions.filter { transport.send(message, to: $0) }
     }
 
     // MARK: - Commands

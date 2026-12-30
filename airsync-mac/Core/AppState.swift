@@ -1640,14 +1640,18 @@ class AppState: ObservableObject {
     }
 
     /// Sends a clip copied on the Mac to every connected device (the primary and any peers).
-    /// Bluetooth is only a fallback for when no device is reachable over the WebSocket, so the
-    /// phone no longer gets every clip twice.
+    /// The main phone gets it over Bluetooth when it has no Wi-Fi session, also while another
+    /// device is on Wi-Fi, and never both ways.
     func sendClipboardToAndroid(text: String, sensitive: Bool = false) {
         guard let payload = ClipboardPayload(text: text, sensitive: sensitive) else { return }
         let delivery = WebSocketServer.shared.peerHub.broadcastMacClipboard(payload)
-        // The BLE link has no "sensitive" flag: secrets go over the encrypted WebSocket only.
-        guard !sensitive, delivery == .sent(deviceCount: 0), BLECentralManager.shared.isAuthenticated else { return }
-        BLETransportBridge.shared.sendClipboard(text)
+        guard case .sent(_, toMainDevice: false) = delivery,
+              BLECentralManager.shared.isAuthenticated,
+              let message = ClipboardMessageCodec.encode(payload) else { return }
+        // The same message as over Wi-Fi, so the sensitive mark goes along
+        if !WebSocketServer.shared.sendOverBluetooth(message) {
+            print("[state] (clipboard) not sent over Bluetooth (\(payload.logDescription))")
+        }
     }
 
     /// Clipboard entries the phone marked as sensitive (passwords, 2FA codes) are wiped after this.

@@ -203,8 +203,4 @@ class BLETransportBridge {
         
         BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charMacMediaState, payload: payload)
     }
-    
-    func sendClipboard(_ text: String) {
-        BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charClipboardDataWrite, payload: text)
-    }
 }
