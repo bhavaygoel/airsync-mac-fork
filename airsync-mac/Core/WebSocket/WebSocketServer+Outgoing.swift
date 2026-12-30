@@ -73,99 +73,9 @@ extension WebSocketServer {
                     sendData(jsonData, toSession: peer.session)
                 }
             }
-            let sent = sendDataToFirstAvailable(jsonData)
-            // Older layout: one characteristic per kind of message, for phones without section 22c
-            if !sent && BLECentralManager.shared.isAuthenticated && !BLECentralManager.shared.supportsMessages {
-                sendOverBLE(type: type, data: data)
-            }
+            sendDataToFirstAvailable(jsonData)
         } catch {
             print("[websocket] Error creating \(type) message: \(error)")
-        }
-    }
-
-    private func sendOverBLE(type: String, data: [String: Any]) {
-        print("[ble] Sending message over BLE: \(type)")
-        switch type {
-        case "notificationAction":
-            if let id = data["id"] as? String, let name = data["name"] as? String {
-                let text = data["text"] as? String ?? ""
-                let payload = "\(id)|\(name)|\(text)"
-                BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charNotificationAction, payload: payload)
-            }
-        case "mediaControl":
-            if let action = data["action"] as? String {
-                BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charMediaControl, payload: action)
-            }
-        case "volumeControl":
-            if let action = data["action"] as? String {
-                if action == "setVolume", let volume = data["volume"] as? Int {
-                    let payload = "setVolume|\(volume)"
-                    BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charMediaControl, payload: payload)
-                } else {
-                    BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charMediaControl, payload: action)
-                }
-            }
-        case "callControl":
-            if let action = data["action"] as? String {
-                let bleAction: String
-                switch action {
-                case "accept": bleAction = "callAccept"
-                case "decline": bleAction = "callDecline"
-                case "end": bleAction = "callEnd"
-                default: bleAction = action
-                }
-                BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charMediaControl, payload: bleAction)
-            }
-        case "clipboardUpdate":
-            if let content = data["content"] as? String {
-                BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charClipboardDataWrite, payload: content)
-            }
-        case "dismissNotification":
-            if let id = data["id"] as? String {
-                BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charNotificationDismiss, payload: id)
-            }
-        case "lockStatus":
-            let isLocked = data["isLocked"] as? Bool ?? false
-            BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charMediaControl, payload: "lockStatus|\(isLocked ? "1" : "0")")
-        case "status":
-            // Handle status over BLE
-            if let battery = data["battery"] as? [String: Any],
-               let level = battery["level"] as? Int,
-               let charging = battery["isCharging"] as? Bool {
-                let payload = [String(level), charging ? "1" : "0"].joined(separator: BLEConstants.delimiter)
-                BLECentralManager.shared.write(characteristicUUID: BLEConstants.charMacBattery, data: payload.data(using: .utf8)!)
-            }
-            // For media status
-            if let music = data["music"] as? [String: Any] {
-                let isPlaying = music["isPlaying"] as? Bool ?? false
-                let title = music["title"] as? String ?? ""
-                let artist = music["artist"] as? String ?? ""
-                let volume = music["volume"] as? Int ?? 0
-                let isMuted = music["isMuted"] as? Bool ?? false
-                let likeStatus = music["likeStatus"] as? String ?? "none"
-                let albumArt = music["albumArtLite"] as? String ?? "" // Use lite version for BLE
-                
-                let payload = [
-                    isPlaying ? "1" : "0",
-                    title,
-                    artist,
-                    String(volume),
-                    isMuted ? "1" : "0",
-                    likeStatus,
-                    albumArt
-                ].joined(separator: BLEConstants.delimiter)
-                
-                BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charMacMediaState, payload: payload)
-            }
-        case "toggleAppNotif":
-            if let package = data["package"] as? String, let state = data["state"] as? String {
-                let payload = "toggleNotif|\(package)|\(state)"
-                BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charMediaControl, payload: payload)
-            }
-        case "disconnectRequest":
-            BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charMediaControl, payload: "manual_disconnect")
-        default:
-            print("[ble] No BLE mapping for type: \(type)")
         }
     }
 
@@ -228,9 +138,6 @@ extension WebSocketServer {
 
     private func sendMediaAction(_ action: String) {
         sendMessage(type: "mediaControl", data: ["action": action])
-        
-        // Also send via BLE
-        BLETransportBridge.shared.sendMediaControl(action)
     }
 
     /// Forward a system media command (from MPRemoteCommandCenter) back to Android.
@@ -261,14 +168,6 @@ extension WebSocketServer {
 
     private func sendVolumeAction(_ action: String) {
         sendMessage(type: "volumeControl", data: ["action": action])
-        
-        // Map volume actions to media actions or specific BLE writes if needed
-        // For now, only media control is explicitly in the BLE protocol
-        if action == "volumeUp" {
-            BLETransportBridge.shared.sendMediaControl("volUp")
-        } else if action == "volumeDown" {
-            BLETransportBridge.shared.sendMediaControl("volDown")
-        }
     }
 
     func sendMacVolumeUpdate(level: Int) {

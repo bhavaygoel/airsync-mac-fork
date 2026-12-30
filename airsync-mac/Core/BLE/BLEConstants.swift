@@ -26,18 +26,13 @@ struct BLEConstants {
 
     // Notification Characteristics
     static let charNotificationData = CBUUID(string: "a1520201\(uuidBase)")
-    static let charNotificationAction = CBUUID(string: "a1520202\(uuidBase)")
-    static let charNotificationDismiss = CBUUID(string: "a1520203\(uuidBase)")
     static let charNotificationDismissNotify = CBUUID(string: "a1520204\(uuidBase)")
 
     // Media Characteristics
     static let charMediaState = CBUUID(string: "a1520301\(uuidBase)")
-    static let charMediaControl = CBUUID(string: "a1520302\(uuidBase)")
-    static let charMacMediaState = CBUUID(string: "a1520303\(uuidBase)")
 
     // Clipboard Characteristics
     static let charClipboardDataNotify = CBUUID(string: "a1520401\(uuidBase)")
-    static let charClipboardDataWrite = CBUUID(string: "a1520402\(uuidBase)")
 
     // Protocol Constants
     static let protocolVersion: UInt8 = 1

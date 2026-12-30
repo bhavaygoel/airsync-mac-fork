@@ -213,7 +213,7 @@ enum DevicePresentation {
     static func roleDescription(for role: ConnectedDevice.Role) -> String {
         switch role {
         case .primary: return "Main device"
-        case .peer: return "Clipboard sync only"
+        case .peer: return "Clipboard, files and notifications"
         }
     }
 }

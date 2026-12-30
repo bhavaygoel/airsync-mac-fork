@@ -184,23 +184,4 @@ class BLETransportBridge {
             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
         }
     }
-    
-    // --- Outbound ---
-    
-    func sendMediaControl(_ action: String) {
-        BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charMediaControl, payload: action)
-    }
-    
-    func sendMacMediaState(info: NowPlayingInfo) {
-        let payload = [
-            (info.isPlaying ?? false) ? "1" : "0",
-            info.title ?? "",
-            info.artist ?? "",
-            String(MacRemoteManager.shared.lastVolumeLevel),
-            (MacRemoteManager.shared.lastVolumeLevel == 0) ? "1" : "0",
-            "none"
-        ].joined(separator: BLEConstants.delimiter)
-        
-        BLECentralManager.shared.writeChunked(characteristicUUID: BLEConstants.charMacMediaState, payload: payload)
-    }
 }

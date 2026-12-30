@@ -230,14 +230,6 @@ class BLECentralManager: NSObject, ObservableObject {
         sendSealed(characteristicUUID: characteristicUUID, message: data)
     }
     
-    /// Sends a text message in packets. Fork: packets go as writes without response, paced by
-    /// CoreBluetooth's flow control (`canSendWriteWithoutResponse`, `peripheralIsReady`), so
-    /// several can leave per connection event instead of one per round trip. The link layer still
-    /// acknowledges every packet, so they aren't lost while the connection holds.
-    func writeChunked(characteristicUUID: CBUUID, payload: String) {
-        sendSealed(characteristicUUID: characteristicUUID, message: Data(payload.utf8))
-    }
-
     /// Fork: every message is sealed for this connection first. Before the handshake has
     /// finished there is no session, and the message is dropped rather than sent in the clear.
     private func sendSealed(characteristicUUID: CBUUID, message: Data) {
@@ -253,6 +245,9 @@ class BLECentralManager: NSObject, ObservableObject {
     }
 
     /// Splits a message (already sealed, or a handshake frame) into packets and queues them.
+    /// Packets go as writes without response, paced by CoreBluetooth's flow control
+    /// (`canSendWriteWithoutResponse`, `peripheralIsReady`), so several can leave per connection
+    /// event. The link layer still acknowledges each one.
     private func sendPackets(characteristicUUID: CBUUID, message: Data) {
         resetWatchdog()
         guard let peripheral = discoveredPeripheral, let char = characteristics[characteristicUUID] else { return }

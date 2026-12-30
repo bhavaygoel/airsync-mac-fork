@@ -48,7 +48,7 @@ nonisolated enum CallAudio {
     /// Why call audio is off, as the phone reports it or as the Mac found out.
     enum Failure: String, Equatable {
         case noShizuku, noCall, noConnection, noAudio, ended
-        case microphoneDenied, noAnswer
+        case microphoneDenied, noAnswer, macAudio
 
         var message: String {
             switch self {
@@ -59,6 +59,7 @@ nonisolated enum CallAudio {
             case .ended: "Call audio ended"
             case .microphoneDenied: "Allow the microphone in System Settings › Privacy & Security"
             case .noAnswer: "The phone didn't answer"
+            case .macAudio: "This Mac's microphone or speakers couldn't be used"
             }
         }
     }
