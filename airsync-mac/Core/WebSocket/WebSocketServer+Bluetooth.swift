@@ -40,7 +40,8 @@ extension WebSocketServer {
         let deviceName = BLECentralManager.shared.connectedDeviceName ?? "Phone"
         switch message.type {
         case .clipboardUpdate:
-            guard let payload = ClipboardMessageCodec.decode(fields: fields) else { return }
+            guard let payload = ClipboardMessageCodec.decode(fields: fields),
+                  peerHub.relayBluetoothClipboard(payload) else { return }
             AppState.shared.updateClipboardFromAndroid(payload.text, sensitive: payload.sensitive, sourceName: deviceName)
         case .findMac:
             guard case .findMac(let ring)? = DeviceCommand(type: message.type.rawValue, fields: fields) else { return }

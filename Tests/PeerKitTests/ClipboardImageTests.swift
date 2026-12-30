@@ -111,7 +111,7 @@ final class ClipboardImageTests: XCTestCase {
 
     func testMacImageGoesToCapableDevices() throws {
         let image = try XCTUnwrap(ClipboardImagePayload(format: .jpeg, data: jpeg()))
-        XCTAssertEqual(f.hub.broadcastMacClipboardImage(image), .sent(deviceCount: 2))
+        XCTAssertEqual(f.hub.broadcastMacClipboardImage(image), .sent(deviceCount: 2, toMainDevice: true))
         XCTAssertEqual(f.hub.broadcastMacClipboardImage(image), .suppressedAsEcho)
         XCTAssertEqual(imagesSent(to: old), 0)
     }
