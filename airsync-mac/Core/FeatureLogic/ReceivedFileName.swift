@@ -29,6 +29,15 @@ enum ReceivedFileName {
         return shortened(cleaned)
     }
 
+    /// An id from a device (its own, an app's package name) that becomes a file name on the Mac, or
+    /// nil when it could name another folder. Refused rather than cleaned, so ids stay distinct.
+    static func identifier(_ id: String) -> String? {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
+        guard !id.isEmpty, id != ".", id != "..", id.utf8.count <= maxBytes,
+              id.unicodeScalars.allSatisfy(allowed.contains) else { return nil }
+        return id
+    }
+
     /// Cuts the name to `maxBytes` UTF-8 bytes, keeping a short extension.
     private static func shortened(_ name: String) -> String {
         guard name.utf8.count > maxBytes else { return name }
