@@ -32,4 +32,12 @@ final class ReceivedFileNameTests: XCTestCase {
         XCTAssertLessThanOrEqual(safe.utf8.count, ReceivedFileName.maxBytes)
         XCTAssertTrue(safe.hasSuffix(".jpeg"))
     }
+
+    func testAnIdentifierIsTakenAsItIsOrNotAtAll() {
+        XCTAssertEqual(ReceivedFileName.identifier("com.whatsapp"), "com.whatsapp")
+        XCTAssertEqual(ReceivedFileName.identifier("9f3c-22_a"), "9f3c-22_a")
+        for bad in ["", ".", "..", "../../Library/LaunchAgents/x", "a/b", "a\\b", "a:b", "a\0b", "a b", String(repeating: "a", count: 300)] {
+            XCTAssertNil(ReceivedFileName.identifier(bad), bad)
+        }
+    }
 }
