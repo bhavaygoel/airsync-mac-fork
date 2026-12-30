@@ -52,7 +52,8 @@ struct SystemNotificationTracker {
         shown.formUnion(nowShown)
         posted.subtract(nowShown)
 
-        let dismissed = shown.subtracting(delivered)
+        // One posted again (an update) is missing for a moment until macOS shows the new one.
+        let dismissed = shown.subtracting(delivered).subtracting(posted)
         shown.subtract(dismissed)
         return dismissed
     }
