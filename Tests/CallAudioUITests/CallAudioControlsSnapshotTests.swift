@@ -16,11 +16,16 @@ final class CallAudioControlsSnapshotTests: XCTestCase {
         ]
         var withPhoneMic = CallAudioControls(status: .on, isMuted: false)
         withPhoneMic.phoneMicOn = true
-        let views = states.map { ($0.0, CallAudioControls(status: $0.1, isMuted: $0.2)) }
-            + [("call-audio-phone-mic-on", withPhoneMic)]
         let folder = ProcessInfo.processInfo.environment["SNAPSHOT_OUTPUT_DIR"]
-        for (name, controls) in views {
-            let view = NSHostingView(rootView: controls
+        var views: [(String, AnyView)] = states.map { name, status, muted in
+            (name, AnyView(CallAudioControls(status: status, isMuted: muted)))
+        }
+        views.append(("call-audio-phone-mic-on", AnyView(withPhoneMic)))
+        views.append(("call-dial", AnyView(CallDialField(number: .constant("+91 98123 45678"), error: nil))))
+        views.append(("call-dial-error", AnyView(CallDialField(
+            number: .constant("*123#"), error: "Enter a phone number: digits, with + for a country code"))))
+        for (name, content) in views {
+            let view = NSHostingView(rootView: content
                 .padding(20)
                 .frame(width: 320)
                 .background(Color(nsColor: .windowBackgroundColor)))

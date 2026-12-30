@@ -60,6 +60,9 @@ struct MenubarView: View {
             
             CallControlSegmentView()
                 .staggeredEntrance(index: 1, isVisible: appState.isMenubarWindowOpen)
+
+            DialSegmentView()
+                .staggeredEntrance(index: 1, isVisible: appState.isMenubarWindowOpen)
             
             DiscoverySegmentView()
                 .staggeredEntrance(index: 2, isVisible: appState.isMenubarWindowOpen)

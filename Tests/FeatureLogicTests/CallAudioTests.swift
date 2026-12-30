@@ -72,6 +72,21 @@ final class CallAudioTests: XCTestCase {
         XCTAssertEqual(playout.read(3), [2, -1, 0])
     }
 
+    func testDialNumberTakesPlainNumbersOnly() {
+        XCTAssertEqual(CallAudio.dialNumber("+91 98123-45678"), "+919812345678")
+        XCTAssertEqual(CallAudio.dialNumber("(022) 1234.5678"), "02212345678")
+        for bad in ["**21*5551234#", "*#06#", "12", "1234567890123456", "tel:12345", "123;456", "1+234", "", "+", "१२३४"] {
+            XCTAssertNil(CallAudio.dialNumber(bad), bad)
+        }
+    }
+
+    func testAnAbandonedDialDoesNotTakeTheNextCall() {
+        var policy = CallAudioPolicy()
+        XCTAssertEqual(policy.userWantsMac(), .nothing)
+        policy.userStoppedWaiting()
+        XCTAssertEqual(policy.callChanged(to: .talking), .nothing)
+    }
+
     func testPhoneState() {
         XCTAssertEqual(CallAudio.phoneState(fields: ["on": true])?.on, true)
         XCTAssertEqual(CallAudio.phoneState(fields: ["on": false, "reason": "noShizuku"])?.failure, .noShizuku)

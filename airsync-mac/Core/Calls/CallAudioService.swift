@@ -17,6 +17,8 @@ final class CallAudioService: ObservableObject {
 
     @Published private(set) var status: CallAudioStatus = .off
     @Published private(set) var isMuted = false
+    /// Why the last dial didn't work.
+    @Published private(set) var dialError: String?
     /// The phone couldn't mute its own microphone, so the caller hears that one too.
     @Published private(set) var phoneMicOn = false
 
@@ -28,6 +30,8 @@ final class CallAudioService: ObservableObject {
 
     private static let reportInterval: Duration = .seconds(3)
     private static let answerTimeout: Duration = .seconds(25)
+    private static let dialTimeout: Duration = .seconds(20)
+    private var dialAttempt = 0
 
     /// The main phone, if it can carry call audio.
     private var phone: ConnectedDevice? {
@@ -42,6 +46,32 @@ final class CallAudioService: ObservableObject {
     func answeredOnMac() {
         guard isAvailable else { return }
         perform(policy.userWantsMac())
+    }
+
+    /// Asks the phone to call `text`; the audio comes to this Mac once the call starts.
+    func dial(_ text: String) {
+        dialError = nil
+        guard let number = CallAudio.dialNumber(text) else {
+            dialError = "Enter a phone number: digits, with + for a country code"
+            return
+        }
+        guard send(CallAudio.dialType, ["number": number]) else {
+            dialError = CallAudio.Failure.noConnection.message
+            return
+        }
+        dialAttempt += 1
+        let attempt = dialAttempt
+        perform(policy.userWantsMac())
+        Task {
+            try? await Task.sleep(for: Self.dialTimeout)
+            if attempt == dialAttempt { policy.userStoppedWaiting() }
+        }
+    }
+
+    func dialResult(ok: Bool, failure: CallAudio.Failure?) {
+        guard !ok else { return }
+        policy.userStoppedWaiting()
+        dialError = failure == .noShizuku ? CallAudio.Failure.noShizuku.message : "The phone couldn't place the call"
     }
 
     func useMac() {
