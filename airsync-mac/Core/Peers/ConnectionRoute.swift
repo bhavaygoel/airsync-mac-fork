@@ -32,10 +32,10 @@ enum ConnectionRoute: String, Equatable, CaseIterable {
 
         if address == bluetoothAddressMarker.lowercased() { return .bluetooth }
         // USB: the device dials its own localhost, which `adb reverse` forwards to the Mac.
-        if address.hasPrefix("127.") || address == "::1" || address == "localhost" { return .usb }
+        if IPv4Octets(address)?.isLoopback == true || address == "::1" || address == "localhost" { return .usb }
         if macTunnelAddresses.contains(where: { normalized($0) == address }) { return .vpn }
         // Tailscale hands out 100.64.0.0/10 addresses; nothing else on a home network does.
-        if isSharedAddressSpace(address) { return .vpn }
+        if IPv4Octets(address)?.isSharedSpace == true { return .vpn }
         return .localNetwork
     }
 
@@ -58,12 +58,5 @@ enum ConnectionRoute: String, Equatable, CaseIterable {
             value = String(value[..<zone])
         }
         return value
-    }
-
-    private static func isSharedAddressSpace(_ address: String) -> Bool {
-        let parts = address.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 4, parts.allSatisfy({ UInt8($0) != nil }),
-              let first = UInt8(parts[0]), let second = UInt8(parts[1]) else { return false }
-        return first == 100 && (64...127).contains(second)
     }
 }

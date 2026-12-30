@@ -72,19 +72,10 @@ nonisolated enum HotspotJoiner {
     }
 
     private static func runNetworkSetup(_ arguments: [String]) -> String {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/networksetup")
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
         do {
-            try process.run()
-            process.waitUntilExit()
+            return try CommandRunner.run("/usr/sbin/networksetup", arguments, capture: .outputAndErrors).output
         } catch {
             return "Couldn't run networksetup: \(error.localizedDescription)"
         }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        return String(data: data, encoding: .utf8) ?? ""
     }
 }

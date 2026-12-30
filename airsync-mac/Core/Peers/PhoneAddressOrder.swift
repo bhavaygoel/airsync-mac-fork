@@ -15,14 +15,14 @@ enum PhoneAddressOrder {
     /// `candidates` best first: same /24 as one of the Mac's ordinary interfaces, then same /16,
     /// then other addresses, then those that share a /24 with one of the Mac's tunnel interfaces.
     static func ordered(_ candidates: [String], macAdapters: [(name: String, address: String)]) -> [String] {
-        let ordinary = macAdapters.filter { !VPNAddresses.isTunnelInterface($0.name) }.compactMap { octets($0.address) }
-        let tunnel = macAdapters.filter { VPNAddresses.isTunnelInterface($0.name) }.compactMap { octets($0.address) }
+        let ordinary = macAdapters.filter { !VPNAddresses.isTunnelInterface($0.name) }.compactMap { IPv4Octets($0.address) }
+        let tunnel = macAdapters.filter { VPNAddresses.isTunnelInterface($0.name) }.compactMap { IPv4Octets($0.address) }
 
         func rank(_ address: String) -> Int {
-            guard let ip = octets(address) else { return 3 }
-            if ordinary.contains(where: { $0.prefix(3) == ip.prefix(3) }) { return 0 }
-            if tunnel.contains(where: { $0.prefix(3) == ip.prefix(3) }) { return 4 }
-            if ordinary.contains(where: { $0.prefix(2) == ip.prefix(2) }) { return 1 }
+            guard let ip = IPv4Octets(address) else { return 3 }
+            if ordinary.contains(where: { $0.network(3) == ip.network(3) }) { return 0 }
+            if tunnel.contains(where: { $0.network(3) == ip.network(3) }) { return 4 }
+            if ordinary.contains(where: { $0.network(2) == ip.network(2) }) { return 1 }
             return 2
         }
 
@@ -34,13 +34,5 @@ enum PhoneAddressOrder {
                 return a != b ? a < b : lhs.offset < rhs.offset
             }
             .map(\.element)
-    }
-
-    private static func octets(_ text: String) -> [Int]? {
-        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 4 else { return nil }
-        let values = parts.compactMap { Int($0) }
-        guard values.count == 4, values.allSatisfy({ (0...255).contains($0) }) else { return nil }
-        return values
     }
 }

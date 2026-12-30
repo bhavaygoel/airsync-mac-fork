@@ -1,5 +1,5 @@
 import XCTest
-@testable import FeatureLogic
+@testable import PeerKit
 
 final class PhoneHotspotTests: XCTestCase {
     private let on = PhoneHotspot.Report(on: true, addresses: ["10.20.30.1"])

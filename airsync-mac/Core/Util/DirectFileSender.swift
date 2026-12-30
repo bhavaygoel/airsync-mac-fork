@@ -60,9 +60,7 @@ final class DirectFileSender: ObservableObject {
 
     /// The main phone's session, when it is connected over Wi-Fi and takes files this way.
     var targetSession: SessionID? {
-        WebSocketServer.shared.connectedDevices.first {
-            $0.role == .primary && $0.descriptor.capabilities.contains(.directFiles)
-        }?.session
+        WebSocketServer.shared.connectedDevices.mainDevice(with: .directFiles)?.session
     }
 
     var isAvailable: Bool { targetSession != nil }

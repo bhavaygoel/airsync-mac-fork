@@ -15,10 +15,10 @@ final class ClipboardImageTests: XCTestCase {
     // MARK: Payload and codec
 
     func testRecognisesPngAndJpegOnly() {
-        XCTAssertEqual(ClipboardImagePayload.detectFormat(png()), .png)
-        XCTAssertEqual(ClipboardImagePayload.detectFormat(jpeg()), .jpeg)
-        XCTAssertNil(ClipboardImagePayload.detectFormat(Data("GIF89a....".utf8)))
-        XCTAssertNil(ClipboardImagePayload.detectFormat(Data("<svg onload=…>".utf8)))
+        XCTAssertEqual(SyncedImageFormat.detect(png()), .png)
+        XCTAssertEqual(SyncedImageFormat.detect(jpeg()), .jpeg)
+        XCTAssertNil(SyncedImageFormat.detect(Data("GIF89a....".utf8)))
+        XCTAssertNil(SyncedImageFormat.detect(Data("<svg onload=…>".utf8)))
     }
 
     func testDeclaredFormatMustMatchTheBytes() {

@@ -17,7 +17,7 @@ struct HotspotSegmentView: View {
     @ObservedObject private var hotspot = PhoneHotspotMonitor.shared
 
     private var mainDevice: ConnectedDevice? {
-        server.connectedDevices.first { $0.role == .primary && $0.descriptor.capabilities.contains(.hotspotTrigger) }
+        server.connectedDevices.mainDevice(with: .hotspotTrigger)
     }
 
     private var isAvailable: Bool { mainDevice != nil || bluetooth.supportsMessages }

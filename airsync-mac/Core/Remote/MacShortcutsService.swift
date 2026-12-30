@@ -13,8 +13,8 @@ final class MacShortcutsService: ObservableObject {
     static let shared = MacShortcutsService()
 
     static let allowlistKey = "remoteShortcutAllowlist"
-    private static let shortcutsTool = URL(fileURLWithPath: "/usr/bin/shortcuts")
-    private static let pmsetTool = URL(fileURLWithPath: "/usr/bin/pmset")
+    private static let shortcutsTool = "/usr/bin/shortcuts"
+    private static let pmsetTool = "/usr/bin/pmset"
 
     @Published private(set) var allowlist: MacShortcutAllowlist
     @Published private(set) var installedShortcuts: [String] = []
@@ -77,21 +77,12 @@ final class MacShortcutsService: ObservableObject {
     // MARK: Process
 
     @discardableResult
-    private static func run(_ tool: URL, _ arguments: [String], captureOutput: Bool) -> String? {
-        let process = Process()
-        process.executableURL = tool
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = captureOutput ? pipe : FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
+    private static func run(_ tool: String, _ arguments: [String], captureOutput: Bool) -> String? {
         do {
-            try process.run()
+            return try CommandRunner.run(tool, arguments, capture: captureOutput ? .standardOutput : .nothing).output
         } catch {
-            print("[shortcuts] Could not start \(tool.lastPathComponent): \(error.localizedDescription)")
+            print("[shortcuts] Could not start \(tool): \(error.localizedDescription)")
             return nil
         }
-        let data = captureOutput ? pipe.fileHandleForReading.readDataToEndOfFile() : Data()
-        process.waitUntilExit()
-        return captureOutput ? String(data: data, encoding: .utf8) : nil
     }
 }

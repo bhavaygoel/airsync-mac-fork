@@ -59,15 +59,8 @@ final class USBTunnelService {
     }
 
     private func openTunnel(adbPath: String, serial: String, port: UInt16) -> Bool {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: adbPath)
-        process.arguments = USBTunnelPlanner.reverseArguments(serial: serial, port: port)
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
         do {
-            try process.run()
-            process.waitUntilExit()
-            return process.terminationStatus == 0
+            return try CommandRunner.run(adbPath, USBTunnelPlanner.reverseArguments(serial: serial, port: port)).succeeded
         } catch {
             print("[usb] adb reverse failed to start: \(error.localizedDescription)")
             return false

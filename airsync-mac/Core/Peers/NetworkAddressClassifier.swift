@@ -12,12 +12,8 @@ enum NetworkAddressClassifier {
     static func isLocal(_ address: String) -> Bool {
         let ip = address.trimmingCharacters(in: .whitespaces).lowercased()
         // USB: the device connects to its own localhost, forwarded to the Mac by `adb reverse`.
-        if ip.hasPrefix("127.") || ip == "::1" || ip == "localhost" { return true }
-        if ip.hasPrefix("192.168.") || ip.hasPrefix("10.") { return true }
-        if ip.hasPrefix("172.") {
-            let parts = ip.split(separator: ".")
-            if parts.count > 1, let second = Int(parts[1]), (16...31).contains(second) { return true }
-        }
-        return false
+        if ip == "::1" || ip == "localhost" { return true }
+        guard let ipv4 = IPv4Octets(ip) else { return false }
+        return ipv4.isLoopback || ipv4.isPrivate
     }
 }

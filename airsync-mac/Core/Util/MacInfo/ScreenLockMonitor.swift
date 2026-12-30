@@ -91,17 +91,8 @@ final class ScreenLockMonitor: NSObject {
 
     static func systemLockDelay() async -> TimeInterval? {
         let output = await Task.detached {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/sbin/sysadminctl")
-            process.arguments = ["-screenLock", "status"]
-            process.environment = [:]
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            process.standardError = pipe
-            guard (try? process.run()) != nil else { return "" }
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            return String(decoding: data, as: UTF8.self)
+            (try? CommandRunner.run("/usr/sbin/sysadminctl", ["-screenLock", "status"],
+                                    capture: .outputAndErrors, environment: [:]).output) ?? ""
         }.value
         return parseLockDelay(output)
     }

@@ -8,11 +8,6 @@
 import Foundation
 
 nonisolated struct ClipboardImagePayload: Equatable {
-    enum Format: String, Equatable {
-        case png = "image/png"
-        case jpeg = "image/jpeg"
-    }
-
     /// Why the device sent the image.
     enum Origin: String, Equatable {
         /// The user copied an image.
@@ -21,7 +16,7 @@ nonisolated struct ClipboardImagePayload: Equatable {
         case screenshot
     }
 
-    let format: Format
+    let format: SyncedImageFormat
     let data: Data
     let origin: Origin
 
@@ -30,18 +25,11 @@ nonisolated struct ClipboardImagePayload: Equatable {
 
     /// Accepts only PNG or JPEG data, recognised by its first bytes, up to `maxBytes`. The
     /// declared format must match the data.
-    init?(format: Format, data: Data, origin: Origin = .clipboard) {
-        guard !data.isEmpty, data.count <= Self.maxBytes, Self.detectFormat(data) == format else { return nil }
+    init?(format: SyncedImageFormat, data: Data, origin: Origin = .clipboard) {
+        guard !data.isEmpty, data.count <= Self.maxBytes, SyncedImageFormat.detect(data) == format else { return nil }
         self.format = format
         self.data = data
         self.origin = origin
-    }
-
-    static func detectFormat(_ data: Data) -> Format? {
-        let bytes = [UInt8](data.prefix(8))
-        if bytes == [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] { return .png }
-        if bytes.count >= 3, bytes[0] == 0xFF, bytes[1] == 0xD8, bytes[2] == 0xFF { return .jpeg }
-        return nil
     }
 
     var fingerprint: Int {
@@ -67,7 +55,7 @@ enum ClipboardImageCodec {
 
     static func decode(fields: [String: Any]) -> ClipboardImagePayload? {
         guard let mime = fields["mime"] as? String,
-              let format = ClipboardImagePayload.Format(rawValue: mime),
+              let format = SyncedImageFormat(rawValue: mime),
               let base64 = fields["image"] as? String,
               // Reject before decoding anything far over the limit (base64 is 4/3 the size).
               base64.utf8.count <= ClipboardImagePayload.maxBytes / 3 * 4 + 8,
