@@ -44,3 +44,11 @@ let package = Package(
         ),
     ]
 )
+
+// Views without app types, rendered on macOS so pull requests can show them.
+#if os(macOS)
+package.targets += [
+    .target(name: "CallAudioUI", path: "airsync-mac/Screens/CallAudio"),
+    .testTarget(name: "CallAudioUITests", dependencies: ["CallAudioUI"], path: "Tests/CallAudioUITests"),
+]
+#endif

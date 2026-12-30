@@ -93,6 +93,8 @@ struct CallControlSegmentView: View {
                     }
                     .padding(.top, 4)
                 }
+
+                CallAudioSection(callEvent: callEvent)
             }
             .padding(12)
             .segmentStyle()

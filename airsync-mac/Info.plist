@@ -73,6 +73,8 @@
 	</array>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>AirSync Fork asks your browser for the address of its current tab when you choose Send current tab, so it can send that page to your phone or tablet.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>AirSync Fork uses the microphone while you talk on this Mac during a phone call.</string>
 	<key>OSAScriptingDefinition</key>
 	<string>AirSync.sdef</string>
 	<key>SUEnableDownloaderService</key>
