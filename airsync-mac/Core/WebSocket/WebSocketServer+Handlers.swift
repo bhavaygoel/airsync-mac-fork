@@ -645,7 +645,7 @@ extension WebSocketServer {
             // happens. media-control (already used for now playing) needs no permission.
             case "media_play_pause", "media_next", "media_prev":
                 print("[remote] \(action) from the phone")
-                if NowPlayingCLI.shared.canControl {
+                if NowPlayingCLI.shared.isHelperInstalled {
                     switch action {
                     case "media_next": NowPlayingCLI.shared.next()
                     case "media_prev": NowPlayingCLI.shared.previous()

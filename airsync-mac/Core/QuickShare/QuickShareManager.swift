@@ -187,9 +187,7 @@ public class QuickShareManager: NSObject, ObservableObject, MainAppDelegate, Sha
     }
 
     private func removeStagedShareFiles() {
-        for url in transferURLs where url.pathComponents.contains("AirSyncShares") {
-            try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
-        }
+        StagedShareFiles.remove(sent: transferURLs)
     }
 
     public func cancelActiveTransfer() {

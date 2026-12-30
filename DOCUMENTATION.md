@@ -751,7 +751,7 @@ When the main device sends `call_event`, the Mac copies it unchanged to every cl
 
 ### 20. Mac Controls from the Main Device (fork)
 
-**Direction:** device → Mac, as `remoteControl` actions (main device only; peers can't send `remoteControl`)
+**Direction:** device → Mac, as `remoteControl` actions (any connected device)
 
 ```json
 {"type": "remoteControl", "data": {"action": "lock_screen"}}

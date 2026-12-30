@@ -28,7 +28,6 @@ class DiscoveryManager: ObservableObject {
     
     @Published var availableWifiDeviceForCurrentBLE: DiscoveredDevice? = nil
     private var wifiAutoSwitchTimer: Timer?
-    private var wifiStabilityDisconnectBleTimer: Timer?
     private var lastDeviceReconnectAttemptAt: Date?
     private static let lastDeviceReconnectCooldown: TimeInterval = 15.0
 
@@ -47,16 +46,12 @@ class DiscoveryManager: ObservableObject {
                         // Fork: Bluetooth is no longer dropped once Wi-Fi is stable; it stays as a
                         // standby link for when Wi-Fi goes away (BLEStandbyPolicy).
                     } else {
-                        self.wifiStabilityDisconnectBleTimer?.invalidate()
-                        self.wifiStabilityDisconnectBleTimer = nil
                         if !self.isRunning {
                             print("[DiscoveryManager] BLE device connected. Keeping discovery active for Wi-Fi switch.")
                             self.start()
                         }
                     }
                 } else {
-                    self.wifiStabilityDisconnectBleTimer?.invalidate()
-                    self.wifiStabilityDisconnectBleTimer = nil
                     if !self.isRunning {
                         print("[DiscoveryManager] No device connected. Resuming discovery and advertising.")
                         self.start()

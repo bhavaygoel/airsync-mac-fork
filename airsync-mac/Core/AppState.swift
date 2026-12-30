@@ -1268,6 +1268,7 @@ class AppState: ObservableObject {
     /// stays connected for the clipboard. Call on the main thread, before the switch.
     func mainDeviceWillChange() {
         CallAudioPauseService.shared.phoneDisconnected()
+        CallAudioService.shared.connectionLost()
         isNativeMirroring = false
         isNativeDesktopMirroring = false
         isSidebarMirroring = false

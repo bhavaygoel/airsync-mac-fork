@@ -176,7 +176,16 @@ final class CallAudioService: ObservableObject {
     private func startAudio(stream current: Int) {
         guard current == stream, let link, let engine else { return }
         do {
-            try engine.start { frame in link.send(frame) }
+            try engine.start(
+                onFrame: { frame in link.send(frame) },
+                // Hands the call back to the phone instead of leaving a silent call "on" here
+                onFailure: { [weak self] in
+                    Task { @MainActor in
+                        guard let self, current == self.stream else { return }
+                        self.fail(.noAudio)
+                    }
+                }
+            )
         } catch {
             log("The Mac's audio didn't start: \(error)")
             return fail(.noAudio)
