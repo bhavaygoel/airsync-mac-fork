@@ -8,10 +8,8 @@
 import CryptoKit
 import SwiftUI
 
-func generateSymmetricKey() -> String {
-    let key = SymmetricKey(size: .bits256)
-    let keyData = key.withUnsafeBytes { Data($0) }
-    return keyData.base64EncodedString()
+func newPairingKey() -> Data {
+    SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
 }
 
 func sha256(_ input: String) -> String {
