@@ -22,9 +22,20 @@ let package = Package(
             name: "PeerKit",
             path: "airsync-mac/Core/Peers"
         ),
+        // The phone's side of the secure channel, for both test targets.
+        .target(
+            name: "PhoneSimulator",
+            dependencies: [
+                .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
+            ],
+            path: "Tests/PhoneSimulator"
+        ),
         .testTarget(
             name: "PeerKitTests",
-            dependencies: ["PeerKit"],
+            dependencies: [
+                "PeerKit", "FeatureLogic", "PhoneSimulator",
+                .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
+            ],
             path: "Tests/PeerKitTests"
         ),
         .target(
@@ -37,7 +48,7 @@ let package = Package(
         .testTarget(
             name: "FeatureLogicTests",
             dependencies: [
-                "FeatureLogic",
+                "FeatureLogic", "PhoneSimulator",
                 .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
             ],
             path: "Tests/FeatureLogicTests"

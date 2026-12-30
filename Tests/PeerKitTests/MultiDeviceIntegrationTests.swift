@@ -1,21 +1,21 @@
 import XCTest
+@testable import FeatureLogic
 @testable import PeerKit
 
-/// End-to-end runs with simulated Android devices: real JSON, real AES-GCM on macOS, the same
+/// End-to-end runs with simulated Android devices: real JSON, the real secure channel, the same
 /// handshake and clipboard behaviour as the stock app. Covers the plan's acceptance tests that
 /// do not need real hardware.
 final class MultiDeviceIntegrationTests: XCTestCase {
-    private var cipher: WireCipher!
+    private let pairingKey = Data((0..<32).map { _ in UInt8.random(in: 0...255) })
     private var network: LoopbackNetwork!
     private var s24: FakeAndroidDevice!
     private var pad: FakeAndroidDevice!
 
     override func setUp() {
         super.setUp()
-        cipher = TestCiphers.shared()
-        network = LoopbackNetwork(macCipher: cipher)
-        s24 = FakeAndroidDevice(id: "s24", name: "Galaxy S24", network: network, cipher: cipher)
-        pad = FakeAndroidDevice(id: "pad7", name: "Xiaomi Pad 7", network: network, cipher: cipher)
+        network = LoopbackNetwork(pairingKey: pairingKey)
+        s24 = FakeAndroidDevice(id: "s24", name: "Galaxy S24", network: network, pairingKey: pairingKey)
+        pad = FakeAndroidDevice(id: "pad7", name: "Xiaomi Pad 7", network: network, pairingKey: pairingKey)
     }
 
     func testBothDevicesCompleteTheirHandshakeInEitherOrder() {
@@ -24,9 +24,9 @@ final class MultiDeviceIntegrationTests: XCTestCase {
         XCTAssertTrue(s24.isConnected)
         XCTAssertTrue(pad.isConnected, "the second device must get macInfo, or Android times out and loops")
 
-        let other = LoopbackNetwork(macCipher: cipher)
-        let padFirst = FakeAndroidDevice(id: "pad7", name: "Pad", network: other, cipher: cipher)
-        let phoneSecond = FakeAndroidDevice(id: "s24", name: "S24", network: other, cipher: cipher)
+        let other = LoopbackNetwork(pairingKey: pairingKey)
+        let padFirst = FakeAndroidDevice(id: "pad7", name: "Pad", network: other, pairingKey: pairingKey)
+        let phoneSecond = FakeAndroidDevice(id: "s24", name: "S24", network: other, pairingKey: pairingKey)
         padFirst.connect()
         phoneSecond.connect()
         XCTAssertTrue(padFirst.isConnected)
@@ -118,7 +118,7 @@ final class MultiDeviceIntegrationTests: XCTestCase {
 
     func testDeviceThatReconnectsReplacesItsOldSession() {
         connectBoth()
-        let padAgain = FakeAndroidDevice(id: "pad7", name: "Xiaomi Pad 7", network: network, cipher: cipher)
+        let padAgain = FakeAndroidDevice(id: "pad7", name: "Xiaomi Pad 7", network: network, pairingKey: pairingKey)
         padAgain.connect()
         XCTAssertTrue(padAgain.isConnected)
         XCTAssertFalse(pad.isConnected, "the stale session was closed")
@@ -135,18 +135,53 @@ final class MultiDeviceIntegrationTests: XCTestCase {
         XCTAssertEqual(network.hub.connectedDevices.count, 1)
     }
 
-    #if canImport(CryptoKit)
     func testDeviceWithTheWrongKeyGetsNothingUseful() {
         connectBoth()
-        let intruder = FakeAndroidDevice(id: "evil", name: "Evil", network: network,
-                                         cipher: AESGCMCipher(base64Key: AESGCMCipher.randomKeyBase64()))
+        let intruder = FakeAndroidDevice(id: "evil", name: "Evil", network: network, pairingKey: Data(repeating: 1, count: 32))
         intruder.connect()
-        XCTAssertFalse(intruder.isConnected, "its handshake could not be decrypted, so no reply")
+        XCTAssertFalse(intruder.isConnected)
+        XCTAssertEqual(network.refusals, [.wrongKey])
         s24.copy("private")
         XCTAssertNil(intruder.clipboard)
         XCTAssertEqual(network.hub.connectedDevices.count, 2)
     }
-    #endif
+
+    func testAnUnprovenDeviceNeverBecomesTheMainDevice() {
+        let intruder = FakeAndroidDevice(id: "evil", name: "Evil", network: network, pairingKey: Data(repeating: 1, count: 32))
+        intruder.connect()
+        XCTAssertNil(network.primarySession, "it was first, but it is no session")
+        connectBoth()
+        XCTAssertEqual(network.primarySession, s24.session)
+    }
+
+    func testRecordedTrafficPlayedBackDoesNothing() {
+        connectBoth()
+        s24.send(type: "remoteControl", data: ["action": "lock_screen"])
+        XCTAssertEqual(network.primaryOnlyMessages.filter { $0 == "remoteControl" }.count, 1)
+        let recorded = s24.sentFrames
+        let main = network.primarySession
+
+        // Someone on the network opens a connection of their own and repeats every frame.
+        let replayer = FakeAndroidDevice(id: "replay", name: "Replay", network: network, pairingKey: Data(count: 32))
+        for frame in recorded {
+            network.open(replayer) { _ in }
+            network.receive(frame, from: SessionID(replayer.socket))
+        }
+        XCTAssertEqual(network.primaryOnlyMessages.filter { $0 == "remoteControl" }.count, 1, "the command ran once")
+        XCTAssertEqual(network.primarySession, main, "the real phone wasn't pushed off")
+        XCTAssertTrue(s24.isConnected)
+        XCTAssertEqual(network.hub.connectedDevices.count, 2)
+    }
+
+    func testReconnectingGetsAFreshSecureSession() {
+        connectBoth()
+        s24.dropConnection()
+        s24.connect()
+        XCTAssertTrue(s24.isConnected)
+        s24.copy("after reconnecting")
+        XCTAssertEqual(network.macClipboard.last?.text, "after reconnecting")
+        XCTAssertEqual(network.refusals, [])
+    }
 
     private func connectBoth() {
         s24.connect()
@@ -155,7 +190,6 @@ final class MultiDeviceIntegrationTests: XCTestCase {
     }
 
     private func sendRaw(from device: FakeAndroidDevice, _ object: [String: Any]) {
-        let json = try! JSONSerialization.data(withJSONObject: object)
-        network.receive(cipher.seal(json)!, from: device.session!)
+        device.send(type: object["type"] as! String, data: object["data"] as! [String: Any])
     }
 }

@@ -1,15 +1,17 @@
 import Foundation
+import PhoneSimulator
 @testable import PeerKit
 
-/// Behaves like the stock AirSync Android app as far as the Mac can tell: same handshake, same
-/// encryption, same clipboard messages, the same "connected only after macInfo" rule, and the
+/// Behaves like the stock AirSync Android app as far as the Mac can tell: same handshake, the
+/// fork's secure channel, same clipboard messages, the same "connected only after macInfo" rule, and the
 /// same 5-second window in which it does not send back text it has just received
 /// (ClipboardSyncManager). `echoesEverything` turns that window off to model a misbehaving client.
 final class FakeAndroidDevice {
     let id: String
     let name: String
     let socket = FakeSocket("device")
-    private let cipher: WireCipher
+    private let pairingKey: Data
+    private var link: SimulatedPhoneLink
     private let network: LoopbackNetwork
     private let targetAddress: String
     var echoesEverything = false
@@ -21,19 +23,24 @@ final class FakeAndroidDevice {
     private(set) var received: [(type: String, data: [String: Any])] = []
     private var lastReceivedClip: (text: String, at: Date)?
     private(set) var undecryptable = 0
+    /// Every frame this device sent, as someone listening on the network would record them.
+    private(set) var sentFrames: [String] = []
 
     static let echoWindow: TimeInterval = 5
 
-    init(id: String, name: String, network: LoopbackNetwork, cipher: WireCipher, targetAddress: String = "192.168.1.20") {
+    init(id: String, name: String, network: LoopbackNetwork, pairingKey: Data, targetAddress: String = "192.168.1.20") {
         self.id = id
         self.name = name
         self.network = network
-        self.cipher = cipher
+        self.pairingKey = pairingKey
+        self.link = SimulatedPhoneLink(key: pairingKey)
         self.targetAddress = targetAddress
     }
 
     func connect() {
-        session = network.open(self)
+        link = SimulatedPhoneLink(key: pairingKey)
+        network.open(self) { self.session = $0 }
+        // The handshake is done by now, or this device was refused and can't seal anything.
         send(type: "device", data: Handshake.android(id: id, name: name, target: targetAddress))
     }
 
@@ -63,7 +70,11 @@ final class FakeAndroidDevice {
     }
 
     func receive(_ wire: String) {
-        guard let data = cipher.open(wire),
+        guard link.isSecured else {
+            if let answer = link.proof(forHello: wire) ?? link.ok(forConfirm: wire) { transmit(answer) }
+            return
+        }
+        guard let data = link.open(wire),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let type = object["type"] as? String else {
             undecryptable += 1
@@ -95,10 +106,15 @@ final class FakeAndroidDevice {
         received.filter { $0.type == "clipboardUpdate" }.compactMap { $0.data["text"] as? String }
     }
 
-    private func send(type: String, data: [String: Any]) {
-        guard let session,
-              let json = try? JSONSerialization.data(withJSONObject: ["type": type, "data": data]),
-              let wire = cipher.seal(json) else { return }
+    func send(type: String, data: [String: Any]) {
+        guard let json = try? JSONSerialization.data(withJSONObject: ["type": type, "data": data]),
+              let wire = link.seal(json) else { return }
+        transmit(wire)
+    }
+
+    private func transmit(_ wire: String) {
+        guard let session else { return }
+        sentFrames.append(wire)
         network.receive(wire, from: session)
     }
 }

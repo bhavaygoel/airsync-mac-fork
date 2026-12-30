@@ -17,7 +17,7 @@ extension WebSocketServer {
         defer { lock.unlock() }
         guard primarySessionID != nil else { return }
         // Fork: sealed like every other message (upstream wrote the raw text).
-        activeSessions.forEach { writeEncrypted(Data(message.utf8), to: $0) }
+        activeSessions.forEach { writeSealed(Data(message.utf8), to: $0) }
     }
 
     @discardableResult
@@ -34,7 +34,7 @@ extension WebSocketServer {
             // Fork: no Wi-Fi session, so try the encrypted Bluetooth link with the same message
             return sendOverBluetooth(data)
         }
-        writeEncrypted(data, to: session)
+        writeSealed(data, to: session)
         return true
     }
 
@@ -47,25 +47,16 @@ extension WebSocketServer {
         guard let session = activeSessions.first(where: { ObjectIdentifier($0) == id.objectIdentifier }) else {
             return false
         }
-        writeEncrypted(data, to: session)
+        writeSealed(data, to: session)
         return true
     }
 
     /// Closes one session with a WebSocket close frame. The device sees a normal close.
     func closeSession(_ id: SessionID) {
         lock.lock()
-        defer { lock.unlock() }
-        activeSessions.first(where: { ObjectIdentifier($0) == id.objectIdentifier })?.writeCloseFrame()
-    }
-
-    /// Callers hold `lock`.
-    private func writeEncrypted(_ data: Data, to session: WebSocketSession) {
-        // Fork: never in the clear. Without a key (or if sealing fails) nothing is written.
-        guard let key = symmetricKey, let encrypted = encryptData(data, using: key) else {
-            print("[websocket] Not sent: no key to encrypt with")
-            return
-        }
-        session.writeText(encrypted)
+        let session = activeSessions.first(where: { ObjectIdentifier($0) == id.objectIdentifier })
+        lock.unlock()
+        if let session { end(session) }
     }
 
     private func sendMessage(type: String, data: [String: Any]) {

@@ -1,12 +1,19 @@
 import Foundation
+#if canImport(CryptoKit)
+import CryptoKit
+#else
+import Crypto
+#endif
+@testable import FeatureLogic
 @testable import PeerKit
 
 /// An in-memory stand-in for the Mac's WebSocket server. It does what WebSocketServer's socket
-/// callbacks do (first socket becomes primary, decrypt, decode, route through PeerHub, encrypt
-/// replies) without a real socket, so the device logic can be tested end to end.
+/// callbacks do (secure handshake, first secured session becomes primary, open, decode, route
+/// through PeerHub, seal replies) without a real socket, so the device logic can be tested end to end.
 final class LoopbackNetwork: PeerTransport, PrimarySessionController, HandshakeReplyProvider, ClipboardSink, PeerLogger {
     let clock: TestClock
-    private let macCipher: WireCipher
+    private let pairingKey: SymmetricKey
+    private var links: [SessionID: WiFiSecureLink] = [:]
     private var devices: [SessionID: FakeAndroidDevice] = [:]
     private(set) var hub: PeerHub!
 
@@ -16,9 +23,10 @@ final class LoopbackNetwork: PeerTransport, PrimarySessionController, HandshakeR
     private(set) var logLines: [String] = []
     private(set) var primaryOnlyMessages: [String] = []
     private(set) var deliveredCount = 0
+    private(set) var refusals: [WiFiSecureLink.Refusal] = []
 
-    init(macCipher: WireCipher, clock: TestClock = TestClock()) {
-        self.macCipher = macCipher
+    init(pairingKey: Data, clock: TestClock = TestClock()) {
+        self.pairingKey = SymmetricKey(data: pairingKey)
         self.clock = clock
         hub = PeerHub(
             transport: self,
@@ -33,17 +41,34 @@ final class LoopbackNetwork: PeerTransport, PrimarySessionController, HandshakeR
 
     // MARK: Socket events, as WebSocketServer's callbacks see them
 
-    func open(_ device: FakeAndroidDevice) -> SessionID {
+    /// Hands out the session before the Mac's first frame, as a real socket is open by then.
+    func open(_ device: FakeAndroidDevice, opened: (SessionID) -> Void) {
         let session = SessionID(device.socket)
         devices[session] = device
-        if primarySession == nil { primarySession = session }
-        return session
+        opened(session)
+        var link = WiFiSecureLink()
+        let hello = link.begin(sharedKey: pairingKey)
+        links[session] = link
+        device.receive(hello)
     }
 
     func receive(_ wire: String, from session: SessionID) {
-        guard devices[session] != nil,
-              let data = macCipher.open(wire),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard let event = links[session]?.receive(wire) else { return }
+        switch event {
+        case .reply(let frame):
+            devices[session]?.receive(frame)
+        case .secured:
+            if primarySession == nil { primarySession = session }
+        case .refused(let refusal):
+            refusals.append(refusal)
+            close(session)
+        case .message(let data):
+            route(data, from: session)
+        }
+    }
+
+    private func route(_ data: Data, from session: SessionID) {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let type = object["type"] as? String else { return }
         let fields = object["data"] as? [String: Any] ?? [:]
         if hub.route(type: type, fields: fields, from: session) == .passToPrimaryHandlers {
@@ -53,6 +78,7 @@ final class LoopbackNetwork: PeerTransport, PrimarySessionController, HandshakeR
 
     func socketClosed(_ session: SessionID) {
         guard devices.removeValue(forKey: session) != nil else { return }
+        links.removeValue(forKey: session)
         if primarySession == session { primarySession = nil }
         hub.sessionClosed(session)
     }
@@ -60,7 +86,7 @@ final class LoopbackNetwork: PeerTransport, PrimarySessionController, HandshakeR
     // MARK: PeerTransport
 
     func send(_ message: Data, to session: SessionID) -> Bool {
-        guard let device = devices[session], let wire = macCipher.seal(message) else { return false }
+        guard let device = devices[session], let wire = links[session]?.seal(message) else { return false }
         deliveredCount += 1
         device.receive(wire)
         return true

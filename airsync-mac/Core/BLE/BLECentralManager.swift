@@ -17,8 +17,8 @@ class BLECentralManager: NSObject, ObservableObject {
     private var discoveredServices: Set<CBUUID> = []
     private var requestedServices: Set<CBUUID> = []
     private var hasAttemptedAuth = false
-    // Fork: encryption for this connection (see BLESecureChannel). Nothing is sent without it.
-    private var secure = BLESecureLink()
+    // Fork: encryption for this connection (see SecureChannel). Nothing is sent without it.
+    private var secure = SecureLink(profile: .bluetooth)
     private let expectedServiceCount = 4
     
     @Published var connectionStatus: BLEConnectionStatus = .disconnected
@@ -594,7 +594,7 @@ extension BLECentralManager: CBPeripheralDelegate {
         }
     }
     
-    /// Fork: starts the encrypted handshake (BLESecureChannel) instead of sending a fixed token
+    /// Fork: starts the encrypted handshake (SecureChannel) instead of sending a fixed token
     /// that anyone nearby could record and replay.
     private func attemptAuthentication() {
         guard connectionStatus == .connected else { return }
